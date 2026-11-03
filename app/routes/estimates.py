@@ -204,6 +204,7 @@ def new_estimate():
     if request.method == 'POST':
         task_name    = (request.form.get('task_name') or '').strip()
         project_name = (request.form.get('project_name') or '').strip()
+        wh_notes     = (request.form.get('warehouse_notes') or '').strip()[:1000]
         items_raw    = request.form.get('items_json', '[]')
         alloc_raw    = (request.form.get('allocation_number') or '').strip()
         record_type  = request.form.get('record_type', 'allocation')
@@ -221,6 +222,7 @@ def new_estimate():
         _form_data = {
             'task_name':    task_name,
             'project_name': project_name,
+            'warehouse_notes': wh_notes,
             'items_parsed': _items_parsed,
             'alloc_num':    alloc_raw,
             'record_type':  record_type,
@@ -256,6 +258,7 @@ def new_estimate():
             allocation_number=next_num,
             task_name=task_name,
             project_name=project_name or None,
+            warehouse_notes=wh_notes or None,
             created_date=today,
             valid_until=validity,
             usd_rate=usd_rate,
@@ -430,6 +433,7 @@ def edit(id):
         maint_factor = float(estimate.maintenance_factor or AppSetting.get('maintenance_factor') or 1.7)
         estimate.task_name    = task_name
         estimate.project_name = project_name or None
+        estimate.warehouse_notes = (request.form.get('warehouse_notes') or '').strip()[:1000] or None
         estimate.items        = []
 
         total_nis = 0.0
@@ -549,14 +553,10 @@ def warehouse_complete(id):
 def warehouse_history():
     if not current_user.is_warehouse and not current_user.is_admin:
         abort(403)
-    from app.models.purchase import Purchase
     estimates = list(
         Estimate.objects(record_type__ne='estimate', warehouse_status='completed').order_by('-warehouse_completed_at')
     )
-    purchases = list(
-        Purchase.objects(status='Order Received in Warehouse').order_by('-received_at')
-    )
-    return render_template('estimates/warehouse_history.html', estimates=estimates, purchases=purchases)
+    return render_template('estimates/warehouse_history.html', estimates=estimates)
 
 
 @estimates_bp.route('/<id>/convert-to-allocation', methods=['POST'])

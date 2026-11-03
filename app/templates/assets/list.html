@@ -114,6 +114,11 @@
           <i class="bi bi-file-earmark-arrow-up me-1"></i>{{ t.btn_import_stock_csv }}
         </a>
         {% endif %}
+        {% if current_user.is_admin %}
+        <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#resetStockModal">
+          <i class="bi bi-arrow-counterclockwise me-1"></i>{{ t.btn_reset_stock }}
+        </button>
+        {% endif %}
         <a href="{{ url_for('assets.export_csv') }}" class="btn btn-outline-secondary btn-sm">
           <i class="bi bi-file-earmark-excel me-1"></i>{{ t.btn_export_excel }}
         </a>
@@ -569,6 +574,55 @@
     </div>
   </div>
 </div>
+{% endif %}
+
+<!-- ── Reset Stock Modal ──────────────────────────────────────────────── -->
+{% if current_user.is_admin %}
+<div class="modal fade" id="resetStockModal" tabindex="-1" aria-labelledby="resetStockModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-danger">
+      <form method="POST" action="{{ url_for('assets.reset_quantities') }}" id="resetStockForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-header border-0 pb-0">
+          <h5 class="modal-title fw-bold text-danger" id="resetStockModalLabel">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ t.reset_stock_title }}
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body pt-3">
+          <p class="mb-2">{{ t.reset_stock_body }}</p>
+          {% if stock_summary %}
+          <p class="fw-semibold mb-3">{{ t.reset_stock_summary.format(items='{:,}'.format(stock_summary['items']), units='{:,}'.format(stock_summary['units'])) }}</p>
+          {% endif %}
+          <label class="form-label small" for="resetConfirmWord">{{ t.reset_stock_type.format(word='"' ~ t.reset_stock_word ~ '"') }}</label>
+          <input type="text" name="confirm_word" id="resetConfirmWord" class="form-control" autocomplete="off"
+                 data-word="{{ t.reset_stock_word }}">
+        </div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t.cancel }}</button>
+          <button type="submit" class="btn btn-danger" id="resetStockSubmit" disabled>
+            <i class="bi bi-arrow-counterclockwise me-1"></i>{{ t.reset_stock_confirm_btn }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  const modal  = document.getElementById('resetStockModal');
+  const input  = document.getElementById('resetConfirmWord');
+  const submit = document.getElementById('resetStockSubmit');
+  const word   = input.dataset.word.trim().toLowerCase();
+  input.addEventListener('input', () => { submit.disabled = input.value.trim().toLowerCase() !== word; });
+  modal.addEventListener('shown.bs.modal', () => input.focus());
+  modal.addEventListener('hidden.bs.modal', () => { input.value = ''; submit.disabled = true; });
+  document.getElementById('resetStockForm').addEventListener('submit', () => {
+    submit.disabled = true;
+    submit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>' + submit.textContent.trim();
+  });
+})();
+</script>
 {% endif %}
 <!-- ── Asset hover popover ─────────────────────────────────────────────── -->
 <div id="assetPopover" style="

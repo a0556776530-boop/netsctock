@@ -39,6 +39,14 @@
           <input type="text" name="project_name" class="form-control"
                  value="{{ estimate.project_name or '' }}" placeholder="e.g. Project Alpha">
         </div>
+        <div class="col-12">
+          <label class="form-label fw-semibold" for="warehouseNotes">
+            <i class="bi bi-chat-left-text me-1 text-primary"></i>{{ t.field_wh_notes }}
+          </label>
+          <textarea name="warehouse_notes" id="warehouseNotes" class="form-control" rows="2" maxlength="1000"
+                    placeholder="{{ t.ph_wh_notes }}">{{ estimate.warehouse_notes or '' }}</textarea>
+          <div class="form-text">{{ t.wh_notes_help }}</div>
+        </div>
       </div>
     </div>
   </div>

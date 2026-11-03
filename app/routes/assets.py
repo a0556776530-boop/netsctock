@@ -229,6 +229,14 @@ def list_assets():
     open_order_counts = _agg['open_order_counts']
     closed_order_counts = _agg['closed_order_counts']
 
+    stock_summary = None
+    if current_user.is_admin:
+        agg = list(Asset._get_collection().aggregate([
+            {'$match': {'quantity': {'$gt': 0}}},
+            {'$group': {'_id': None, 'items': {'$sum': 1}, 'units': {'$sum': '$quantity'}}},
+        ]))
+        stock_summary = agg[0] if agg else {'items': 0, 'units': 0}
+
     return render_template(
         'assets/list.html',
         assets=assets,
@@ -244,7 +252,30 @@ def list_assets():
         in_purchase=in_purchase,
         open_order_counts=open_order_counts,
         closed_order_counts=closed_order_counts,
+        stock_summary=stock_summary,
     )
+
+
+_RESET_CONFIRM_WORDS = {'אפס', 'reset'}
+
+
+@assets_bp.route('/reset-quantities', methods=['POST'])
+@login_required
+def reset_quantities():
+    """Sets the stock quantity of EVERY asset to 0 (ignores the list's current
+    search/filter). Requires the confirmation word typed in the modal — checked
+    here too, so a stray POST can't wipe the inventory."""
+    if not current_user.is_admin:
+        abort(403)
+    t = getattr(g, 't', {})
+    if (request.form.get('confirm_word') or '').strip().lower() not in _RESET_CONFIRM_WORDS:
+        flash(t.get('flash_stock_reset_cancelled', 'Reset cancelled — the confirmation word was not typed.'), 'warning')
+        return redirect(url_for('assets.list_assets'))
+
+    count = Asset.objects(quantity__ne=0).update(set__quantity=0)
+    cache.delete_memoized(_fetch_assets_unfiltered)
+    flash(t.get('flash_stock_reset', 'Stock reset: {count} items set to 0.').format(count=count), 'success')
+    return redirect(url_for('assets.list_assets'))
 
 
 # ── Create ───────────────────────────────────────────────────────────────────

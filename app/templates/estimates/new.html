@@ -79,6 +79,14 @@
                  value="{{ valid_until.strftime('%d %b %Y') }}" readonly>
           <div class="form-text">{{ t.default_3months }}</div>
         </div>
+        <div class="col-12">
+          <label class="form-label fw-semibold" for="warehouseNotes">
+            <i class="bi bi-chat-left-text me-1 text-primary"></i>{{ t.field_wh_notes }}
+          </label>
+          <textarea name="warehouse_notes" id="warehouseNotes" class="form-control" rows="2" maxlength="1000"
+                    placeholder="{{ t.ph_wh_notes }}">{{ prefill.warehouse_notes if prefill else '' }}</textarea>
+          <div class="form-text">{{ t.wh_notes_help }}</div>
+        </div>
       </div>
     </div>
   </div>

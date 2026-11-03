@@ -4,12 +4,12 @@
 
 {% block content %}
 
-{# ── הקצאות שהושלמו ───────────────────────────────────────────────── #}
+{# ── הקצאות שנופקו ───────────────────────────────────────────────── #}
 <h6 class="fw-bold text-uppercase text-muted small mb-2" style="letter-spacing:.07em;">
-  <i class="bi bi-archive me-1"></i>{{ t.get('wh_section_allocations', 'Completed Allocations') }}
+  <i class="bi bi-archive me-1"></i>{{ t.get('wh_section_allocations', 'Issued Allocations') }}
   <span class="badge bg-secondary ms-1">{{ estimates | length }}</span>
 </h6>
-<div class="card border-0 shadow-sm mb-4">
+<div class="card border-0 shadow-sm">
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
       <thead class="table-light">
@@ -44,58 +44,7 @@
         <tr>
           <td colspan="6" class="text-center text-muted py-4">
             <i class="bi bi-archive fs-3 d-block mb-2 opacity-50"></i>
-            {{ t.get('wh_no_allocations', 'No completed allocations.') }}
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</div>
-
-{# ── רכשים שנקלטו ─────────────────────────────────────────────────── #}
-<h6 class="fw-bold text-uppercase text-muted small mb-2" style="letter-spacing:.07em;">
-  <i class="bi bi-box-seam me-1"></i>{{ t.get('wh_section_purchases', 'Purchases Received in Warehouse') }}
-  <span class="badge bg-secondary ms-1">{{ purchases | length }}</span>
-</h6>
-<div class="card border-0 shadow-sm">
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
-        <tr>
-          <th>{{ t.get('asset_po_col_name', 'Purchase Name') }}</th>
-          <th>EMF</th>
-          <th>{{ t.get('purchase_col_order', 'Order No.') }}</th>
-          <th>{{ t.get('col_items', 'Items') }}</th>
-          <th>{{ t.get('wh_col_receipt_date', 'Receipt Date') }}</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for p in purchases %}
-        <tr>
-          <td class="fw-semibold">{{ p.name }}</td>
-          <td class="small text-muted">{{ p.emf or '—' }}</td>
-          <td class="small text-muted">{{ p.order or '—' }}</td>
-          <td class="text-center">
-            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">
-              {{ p.items | length }}
-            </span>
-          </td>
-          <td class="small text-success fw-semibold">
-            {{ p.received_at.strftime('%d %b %Y %H:%M') if p.received_at else '—' }}
-          </td>
-          <td class="text-end">
-            <a href="{{ url_for('purchases.detail', id=p.id) }}" class="btn btn-sm btn-outline-secondary">
-              <i class="bi bi-eye"></i>
-            </a>
-          </td>
-        </tr>
-        {% else %}
-        <tr>
-          <td colspan="6" class="text-center text-muted py-4">
-            <i class="bi bi-box-seam fs-3 d-block mb-2 opacity-50"></i>
-            {{ t.get('wh_no_purchases', 'No received purchases.') }}
+            {{ t.get('wh_no_allocations', 'No issued allocations.') }}
           </td>
         </tr>
         {% endfor %}

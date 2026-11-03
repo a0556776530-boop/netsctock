@@ -46,6 +46,16 @@
   <div class="small mt-1">{{ estimate.created_date.strftime('%d %b %Y') }} — {{ t.col_valid_until }}: {{ estimate.valid_until.strftime('%d %b %Y') }}</div>
 </div>
 
+{% if estimate.warehouse_notes %}
+<div class="alert alert-warning border-warning shadow-sm mb-3 d-flex gap-2" role="note">
+  <i class="bi bi-chat-left-text-fill fs-5 flex-shrink-0"></i>
+  <div>
+    <div class="fw-bold mb-1">{{ t.field_wh_notes }}</div>
+    <div style="white-space:pre-wrap; font-size:1.05rem;">{{ estimate.warehouse_notes }}</div>
+  </div>
+</div>
+{% endif %}
+
 <!-- Items table -->
 <div class="card border-0 shadow-sm mb-3">
   <div class="table-responsive">
@@ -197,6 +207,12 @@
             <td class="text-muted fw-semibold">{{ t.col_project }}</td>
             <td>{{ estimate.project_name or '—' }}</td>
           </tr>
+          {% if estimate.warehouse_notes %}
+          <tr>
+            <td class="text-muted fw-semibold">{{ t.field_wh_notes }}</td>
+            <td style="white-space:pre-wrap;">{{ estimate.warehouse_notes }}</td>
+          </tr>
+          {% endif %}
           <tr>
             <td class="text-muted fw-semibold">{{ t.col_date }}</td>
             <td>{{ estimate.created_date.strftime('%d %b %Y') }}</td>

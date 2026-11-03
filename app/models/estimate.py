@@ -42,6 +42,7 @@ class Estimate(me.Document):
     warehouse_completed_at = me.DateTimeField()
     task_name          = me.StringField(max_length=200, required=True)
     project_name       = me.StringField(max_length=200)
+    warehouse_notes    = me.StringField(max_length=1000)
     created_date       = me.DateField()
     valid_until        = me.DateField()
     usd_rate           = me.FloatField(default=3.0)
