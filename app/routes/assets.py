@@ -569,7 +569,6 @@ _ID_COLS = (
     'partno', 'serial number', 'serial',
 )
 _QTY_COLS  = ('מלאי קיים', 'כמות', 'כמות במלאי', 'מלאי', 'quantity', 'qty', 'stock qty', 'stockqty', 'stock')
-_DESC_COLS = ('תאור פריט', 'תיאור פריט', 'תאור', 'תיאור', 'description', 'descript', 'דגם', 'model')
 _MFR_COLS  = ('מספר יצרן', 'מקט יצרן', 'mfr part no', 'manufacturer part no',
               'manufacturer part number', 'part number')
 
@@ -826,7 +825,6 @@ def _build_qty_preview(raw):
     if id_idx == qty_idx:
         raise ValueError('עמודת המק"ט ועמודת הכמות זוהו כאותה עמודה — בדוק את שורת הכותרות.')
 
-    desc_idx = _find_col(norm_headers, _DESC_COLS, exclude={id_idx, qty_idx}) if has_header else None
     mfr_idx  = _find_col(norm_headers, _MFR_COLS, exclude={id_idx, qty_idx}) if has_header else None
 
     data_lines = lines[1:] if has_header else lines
@@ -841,7 +839,7 @@ def _build_qty_preview(raw):
     # Lookup tables for matching. Product IDs are unique; Asset IDs are not
     # enforced unique, so an ambiguous Asset ID is reported rather than guessed.
     by_comp, by_serial, ambiguous_comp = {}, {}, set()
-    for a in Asset.objects.only('id', 'component_id', 'serial_number', 'model', 'quantity'):
+    for a in Asset.objects.only('id', 'component_id', 'serial_number', 'quantity'):
         if a.component_id:
             k = _match_key(str(a.component_id))
             if k in by_comp and by_comp[k].id != a.id:
@@ -894,7 +892,6 @@ def _build_qty_preview(raw):
             stats['blank_qty'] += 1
 
         mfr  = re.sub(r'\s+', ' ', _clean_cell(cell(r, mfr_idx)))
-        desc = re.sub(r'\s+', ' ', _clean_cell(cell(r, desc_idx)))
         asset, match_by = find_asset(makat, mfr)
         gkey = ('asset', str(asset.id)) if asset else ('makat', _match_key(makat))
 
@@ -902,7 +899,7 @@ def _build_qty_preview(raw):
         if g is None:
             g = groups[gkey] = {
                 'asset': asset, 'match_by': match_by, 'makats': [], 'mfr': mfr,
-                'desc': desc, 'total': Decimal(0), 'parts': [], 'lines': 0,
+                'total': Decimal(0), 'parts': [], 'lines': 0,
                 'first_line': line_no,
             }
             order.append(gkey)
@@ -910,8 +907,6 @@ def _build_qty_preview(raw):
             g['makats'].append(makat)
         if not g['mfr'] and mfr:
             g['mfr'] = mfr
-        if not g['desc'] and desc:
-            g['desc'] = desc
         if match_by == 'makat':
             g['match_by'] = 'makat'
         g['total'] += qty
@@ -942,7 +937,6 @@ def _build_qty_preview(raw):
             'serial':       g['makats'][0],
             'makats':       g['makats'],
             'mfr':          g['mfr'],
-            'file_desc':    g['desc'],
             'lines':        g['lines'],
             'parts':        g['parts'],
             'sum_exact':    _fmt_decimal(total),
@@ -953,14 +947,13 @@ def _build_qty_preview(raw):
             'asset_id':     str(a.id) if a else None,
             'product_id':   (a.serial_number or '') if a else '',
             'component_id': (a.component_id or '') if a else '',
-            'model':        (a.model or '') if a else '',
             'current_qty':  int(a.quantity or 0) if a else 0,
         })
 
     return {
         'rows': rows,
         'columns': {'id': col_info(id_idx), 'qty': col_info(qty_idx),
-                    'desc': col_info(desc_idx), 'mfr': col_info(mfr_idx)},
+                    'mfr': col_info(mfr_idx)},
         'has_header': has_header,
         'encoding': encoding,
         'stats': {**stats, 'items': len(rows),

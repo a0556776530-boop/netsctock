@@ -91,7 +91,7 @@
       <div class="d-flex flex-wrap gap-2 align-items-center">
         <div class="input-group" style="max-width:360px;">
           <span class="input-group-text"><i class="bi bi-search"></i></span>
-          <input type="search" id="searchBox" class="form-control" placeholder='חיפוש מק"ט, תיאור, מספר יצרן, Product ID...' autocomplete="off">
+          <input type="search" id="searchBox" class="form-control" placeholder='חיפוש לפי מק"ט או מקט יצרן...' autocomplete="off">
         </div>
         <div class="btn-group btn-group-sm flex-wrap" role="group" id="filterChips">
           <button type="button" class="btn btn-outline-secondary iq-chip active" data-filter="all">הכל</button>
@@ -109,7 +109,7 @@
           <tr>
             <th style="width:1%"><input type="checkbox" id="checkAll" class="form-check-input" title="סמן/בטל את כל השורות המוצגות"></th>
             <th>מק"ט (מהקובץ)</th>
-            <th>פריט במערכת</th>
+            <th>מקט יצרן (במערכת)</th>
             <th class="text-center">שורות בקובץ</th>
             <th class="text-center">כמות נוכחית</th>
             <th class="text-center" style="width:130px;">כמות חדשה (סכום)</th>
@@ -226,7 +226,7 @@
       rows = data.rows.map((r, i) => Object.assign(r, {
         idx: i,
         checked: r.found,
-        hay: norm([r.makats.join(' '), r.mfr, r.file_desc, r.product_id, r.component_id, r.model].join(' ')),
+        hay: norm([r.makats.join(' '), r.mfr, r.product_id, r.component_id].join(' ')),
       }));
       renderReview(f.name, data);
     } catch (err) {
@@ -253,7 +253,6 @@
     document.getElementById('detectInfo').innerHTML =
       `מק"ט: ${colText(c.id)} · כמות: ${colText(c.qty)}` +
       (c.mfr ? ` · מספר יצרן: ${colText(c.mfr)}` : '') +
-      (c.desc ? ` · תיאור: ${colText(c.desc)}` : '') +
       (data.has_header ? '' : ' · <span class="text-warning-emphasis">לא זוהתה שורת כותרות — נקראו עמודות A ו-E</span>');
 
     const s = data.stats;
@@ -306,14 +305,12 @@
   function rowHtml(r) {
     const extra = r.makats.length > 1
       ? `<div class="small text-muted" title="${esc(r.makats.join(', '))}">+ ${r.makats.length - 1} מק"טים נוספים</div>` : '';
-    const fileDesc = r.file_desc ? `<div class="small text-muted text-truncate" style="max-width:260px" title="${esc(r.file_desc)}">${esc(r.file_desc)}</div>` : '';
 
     let item;
     if (r.found) {
       const via = r.match_by === 'mfr'
         ? `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" title="המק&quot;ט לא רשום במערכת — הפריט זוהה לפי מספר יצרן ${esc(r.mfr)}">לפי מספר יצרן</span>` : '';
-      item = `<div class="fw-semibold font-monospace small">${esc(r.product_id)}${via}</div>
-              <div class="small text-muted">${esc(r.model) || ''}</div>`;
+      item = `<div class="fw-semibold font-monospace small">${esc(r.product_id)}${via}</div>`;
     } else {
       item = `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">לא נמצא במערכת</span>` +
              (r.mfr ? `<div class="small text-muted font-monospace mt-1">מספר יצרן: ${esc(r.mfr)}</div>` : '');
@@ -331,7 +328,7 @@
       <tr data-idx="${r.idx}" class="${r.found ? '' : 'text-muted'}">
         <td><input type="checkbox" class="form-check-input row-check" data-idx="${r.idx}"
                    ${r.found ? (r.checked ? 'checked' : '') : 'disabled title="לא נמצא במערכת — לא ניתן לעדכן"'}></td>
-        <td><div class="font-monospace fw-semibold small">${esc(r.serial)}</div>${extra}${fileDesc}</td>
+        <td><div class="font-monospace fw-semibold small">${esc(r.serial)}</div>${extra}</td>
         <td>${item}</td>
         <td class="text-center">${linesCell}</td>
         <td class="text-center font-monospace iq-num">${r.found ? fmt(r.current_qty) : '—'}</td>
@@ -500,14 +497,13 @@
       <div class="table-responsive iq-table-wrap">
         <table class="table table-sm align-middle mb-0">
           <thead class="table-light">
-            <tr><th>Product ID</th><th>מקט רכיב</th><th>תיאור</th><th class="text-center">לפני</th><th class="text-center">אחרי</th></tr>
+            <tr><th>מקט רכיב</th><th>מקט יצרן</th><th class="text-center">לפני</th><th class="text-center">אחרי</th></tr>
           </thead>
           <tbody>
             ${data.updated.map(r => `
               <tr>
-                <td class="font-monospace small fw-semibold">${esc(r.serial)}</td>
                 <td class="font-monospace small text-muted">${esc(r.component_id) || '—'}</td>
-                <td class="small text-muted">${esc(r.model) || '—'}</td>
+                <td class="font-monospace small fw-semibold">${esc(r.serial)}</td>
                 <td class="text-center iq-num text-muted">${fmt(r.old_qty)}</td>
                 <td class="text-center"><span class="badge bg-success-subtle text-success border border-success-subtle px-2 iq-num">${fmt(r.new_qty)}</span></td>
               </tr>`).join('')}
