@@ -839,7 +839,7 @@ def _build_qty_preview(raw):
     # Lookup tables for matching. Product IDs are unique; Asset IDs are not
     # enforced unique, so an ambiguous Asset ID is reported rather than guessed.
     by_comp, by_serial, ambiguous_comp = {}, {}, set()
-    for a in Asset.objects.only('id', 'component_id', 'serial_number', 'quantity'):
+    for a in Asset.objects.only('id', 'component_id', 'serial_number', 'model', 'quantity'):
         if a.component_id:
             k = _match_key(str(a.component_id))
             if k in by_comp and by_comp[k].id != a.id:
@@ -947,6 +947,7 @@ def _build_qty_preview(raw):
             'asset_id':     str(a.id) if a else None,
             'product_id':   (a.serial_number or '') if a else '',
             'component_id': (a.component_id or '') if a else '',
+            'description':  (a.model or '') if a else '',
             'current_qty':  int(a.quantity or 0) if a else 0,
         })
 
