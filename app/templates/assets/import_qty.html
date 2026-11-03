@@ -1,10 +1,21 @@
 {% extends 'base.html' %}
-{% block title %}עדכון מלאי מ-CSV{% endblock %}
-{% block page_title %}עדכון מלאי מ-CSV{% endblock %}
+{% block title %}עדכון מלאי מקובץ{% endblock %}
+{% block page_title %}עדכון מלאי מקובץ{% endblock %}
 
 {% block content %}
+<style>
+  .iq-num { font-variant-numeric: tabular-nums; }
+  .iq-chip.active { background: var(--bs-primary); color: #fff; border-color: var(--bs-primary); }
+  .iq-lines-btn { cursor: pointer; }
+  .iq-detail td { background: var(--bs-tertiary-bg); }
+  .iq-detail .iq-part { display: inline-block; margin: 2px 4px; padding: 1px 8px; border-radius: 999px;
+                        background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); }
+  #stagingTable thead th { position: sticky; top: 0; z-index: 2; }
+  .iq-table-wrap { max-height: 65vh; overflow: auto; contain: inline-size; }
+</style>
+
 <div class="row justify-content-center">
-<div class="col-lg-9">
+<div class="col-xl-11">
 
 {# ── Step 1: Upload ── #}
 <div id="stepUpload">
@@ -12,7 +23,7 @@
     <div class="card-body p-4">
       <h6 class="fw-bold mb-1">העלאת קובץ CSV לעדכון מלאי</h6>
       <p class="text-muted small mb-4">
-        הקובץ יתנתח ויוצג לבדיקה לפני עדכון המסד נתונים. תוכל לערוך כמויות לפני האישור.
+        הקובץ יתנתח ויוצג לבדיקה לפני שמשהו משתנה במערכת. תוכל לחפש, לבדוק ולערוך כמויות לפני האישור.
       </p>
 
       <label for="csv_file"
@@ -38,56 +49,81 @@
       </div>
 
       <div class="mt-3 p-3 rounded-3 bg-light border small">
-        <div class="fw-semibold mb-1"><i class="bi bi-info-circle me-1 text-primary"></i>פורמט הקובץ</div>
-        <code class="d-block text-dark" dir="ltr">מקט רכיב,כמות</code>
-        <code class="d-block text-dark" dir="ltr">FTX1234A5BC,50</code>
-        <div class="text-muted mt-1">המערכת מזהה אוטומטית את עמודות המקט והכמות.</div>
+        <div class="fw-semibold mb-2"><i class="bi bi-info-circle me-1 text-primary"></i>איך הקובץ נקרא</div>
+        <ul class="mb-0 ps-3 pe-3">
+          <li><strong>מק"ט</strong> — עמודה עם הכותרת <code>מק"ט</code> (עם או בלי גרשיים). אם אין כותרת מוכרת — עמודה <strong>A</strong>.</li>
+          <li><strong>כמות</strong> — עמודה עם הכותרת <code>מלאי קיים</code> או <code>כמות</code>. אם אין כותרת מוכרת — עמודה <strong>E</strong>.</li>
+          <li><strong>שורות חוזרות מסוכמות:</strong> אם אותו פריט מופיע בכמה שורות (למשל בכמה מיקומים) — הכמות החדשה היא <strong>הסכום של כל השורות</strong>.</li>
+          <li>פריט מזוהה לפי המק"ט; אם המק"ט לא רשום במערכת, לפי עמודת <code>מספר יצרן</code> מול ה-Product ID.</li>
+          <li>הכמות במערכת <strong>מוחלפת</strong> בסכום מהקובץ — רק לפריטים שתסמן ותאשר.</li>
+        </ul>
       </div>
     </div>
   </div>
 </div>
 
-{# ── Step 2: Staging table (hidden until parse) ── #}
+{# ── Step 2: Review ── #}
 <div id="stepReview" class="d-none">
 
-  {# Summary bar #}
-  <div class="d-flex gap-2 align-items-center mb-3 flex-wrap">
-    <span class="badge bg-success fs-6 px-3 py-2" id="badgeFound">
-      <i class="bi bi-check2 me-1"></i><span id="countFound">0</span> נמצאו
-    </span>
-    <span class="badge bg-warning text-dark fs-6 px-3 py-2 d-none" id="badgeNotFound">
-      <i class="bi bi-exclamation-triangle me-1"></i><span id="countNotFound">0</span> לא נמצאו
-    </span>
-    <span class="ms-auto text-muted small" id="fileNameReview"></span>
-    <button class="btn btn-sm btn-outline-secondary" id="btnRestart">
-      <i class="bi bi-arrow-repeat me-1"></i>קובץ אחר
-    </button>
+  <div class="card border-0 shadow-sm mb-3">
+    <div class="card-body py-3">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="fw-semibold"><i class="bi bi-file-earmark-check me-1 text-success"></i><span id="fileNameReview"></span></span>
+        <button class="btn btn-sm btn-outline-secondary ms-auto" id="btnRestart">
+          <i class="bi bi-arrow-repeat me-1"></i>קובץ אחר
+        </button>
+      </div>
+      <div class="small text-muted" id="detectInfo"></div>
+      <div class="small mt-1" id="statsInfo"></div>
+    </div>
   </div>
 
-  {# Editable staging table #}
+  <div id="problemsBox" class="d-none mb-3"></div>
+
+  <div class="d-flex gap-2 align-items-center mb-3 flex-wrap">
+    <span class="badge bg-success fs-6 px-3 py-2"><i class="bi bi-check2 me-1"></i><span id="countFound" class="iq-num">0</span> נמצאו במערכת</span>
+    <span class="badge bg-warning text-dark fs-6 px-3 py-2"><i class="bi bi-question-circle me-1"></i><span id="countNotFound" class="iq-num">0</span> לא נמצאו</span>
+    <span class="badge bg-info text-dark fs-6 px-3 py-2"><i class="bi bi-plus-slash-minus me-1"></i><span id="countSummed" class="iq-num">0</span> פריטים סוכמו מכמה שורות</span>
+  </div>
+
   <div class="card border-0 shadow-sm mb-3">
-    <div class="card-header bg-transparent fw-semibold d-flex align-items-center gap-2">
-      <i class="bi bi-table me-1"></i>בדיקה ועריכה לפני אישור
-      <span class="text-muted small fw-normal">ניתן לערוך את הכמות החדשה לפני אישור</span>
+    <div class="card-header bg-transparent">
+      <div class="d-flex flex-wrap gap-2 align-items-center">
+        <div class="input-group" style="max-width:360px;">
+          <span class="input-group-text"><i class="bi bi-search"></i></span>
+          <input type="search" id="searchBox" class="form-control" placeholder='חיפוש מק"ט, תיאור, מספר יצרן, Product ID...' autocomplete="off">
+        </div>
+        <div class="btn-group btn-group-sm flex-wrap" role="group" id="filterChips">
+          <button type="button" class="btn btn-outline-secondary iq-chip active" data-filter="all">הכל</button>
+          <button type="button" class="btn btn-outline-secondary iq-chip" data-filter="found">נמצאו</button>
+          <button type="button" class="btn btn-outline-secondary iq-chip" data-filter="notfound">לא נמצאו</button>
+          <button type="button" class="btn btn-outline-secondary iq-chip" data-filter="changed">כמות משתנה</button>
+          <button type="button" class="btn btn-outline-secondary iq-chip" data-filter="summed">סוכמו</button>
+        </div>
+        <span class="ms-auto small text-muted" id="visibleInfo"></span>
+      </div>
     </div>
-    <div class="table-responsive">
+    <div class="iq-table-wrap">
       <table class="table table-hover align-middle mb-0" id="stagingTable">
         <thead class="table-light">
           <tr>
-            <th style="width:1%"><input type="checkbox" id="checkAll" class="form-check-input" checked></th>
-            <th>מקט רכיב</th>
-            <th>תיאור</th>
-            <th class="text-center">סטטוס</th>
+            <th style="width:1%"><input type="checkbox" id="checkAll" class="form-check-input" title="סמן/בטל את כל השורות המוצגות"></th>
+            <th>מק"ט (מהקובץ)</th>
+            <th>פריט במערכת</th>
+            <th class="text-center">שורות בקובץ</th>
             <th class="text-center">כמות נוכחית</th>
-            <th class="text-center" style="width:120px;">כמות חדשה</th>
+            <th class="text-center" style="width:130px;">כמות חדשה (סכום)</th>
+            <th class="text-center">שינוי</th>
           </tr>
         </thead>
         <tbody id="stagingBody"></tbody>
       </table>
+      <div id="emptySearch" class="text-center text-muted py-4 d-none">אין תוצאות לחיפוש</div>
     </div>
   </div>
 
-  <div class="d-flex justify-content-end gap-2">
+  <div class="d-flex justify-content-end align-items-center gap-2">
+    <span class="small text-muted me-auto" id="selectedInfo"></span>
     <button class="btn btn-outline-secondary" id="btnRestart2">ביטול</button>
     <button class="btn btn-success px-4" id="commitBtn">
       <i class="bi bi-check2-circle me-2"></i>אשר ועדכן מלאי
@@ -95,7 +131,7 @@
   </div>
 </div>
 
-{# ── Step 3: Results (hidden until commit) ── #}
+{# ── Step 3: Results ── #}
 <div id="stepResults" class="d-none">
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-transparent fw-semibold">
@@ -128,17 +164,24 @@
   const dropZone  = document.getElementById('dropZone');
   const fileLabel = document.getElementById('fileNameLabel');
   const parseBtn  = document.getElementById('parseBtn');
+  const tbody     = document.getElementById('stagingBody');
+  const searchBox = document.getElementById('searchBox');
+  const checkAll  = document.getElementById('checkAll');
+  const commitBtn = document.getElementById('commitBtn');
 
   const stepUpload  = document.getElementById('stepUpload');
   const stepReview  = document.getElementById('stepReview');
   const stepResults = document.getElementById('stepResults');
 
-  let stagingRows  = [];
+  const PARSE_LABEL  = '<i class="bi bi-eye me-2"></i>נתח וצג תצוגה מקדימה';
+  const COMMIT_LABEL = '<i class="bi bi-check2-circle me-2"></i>אשר ועדכן מלאי';
+
+  let rows = [];
   let selectedFile = null;
+  let activeFilter = 'all';
 
   // ── File selection ─────────────────────────────────────────────────────────
   fileInput.addEventListener('change', function () { setFile(this.files[0]); });
-
   ['dragover', 'dragenter'].forEach(ev =>
     dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.style.borderColor = '#0d6efd'; })
   );
@@ -146,9 +189,7 @@
     dropZone.addEventListener(ev, e => {
       e.preventDefault();
       dropZone.style.borderColor = '';
-      if (ev === 'drop' && e.dataTransfer.files.length) {
-        setFile(e.dataTransfer.files[0]);
-      }
+      if (ev === 'drop' && e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
     })
   );
 
@@ -165,7 +206,6 @@
   parseBtn.addEventListener('click', async () => {
     const f = selectedFile;
     if (!f) return;
-
     parseBtn.disabled = true;
     parseBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>מנתח...';
 
@@ -176,160 +216,304 @@
     try {
       const res = await fetch('{{ url_for("assets.import_qty_preview") }}',
         { method: 'POST', body: fd, headers: { 'X-CSRFToken': CSRF } });
-
-      if (!res.ok) {
-        const txt = await res.text().catch(() => '');
-        alert(`שגיאת שרת (${res.status}) — ${txt.slice(0, 120) || 'נסה שוב'}`);
-        parseBtn.disabled = false;
-        parseBtn.innerHTML = '<i class="bi bi-eye me-2"></i>נתח וצג תצוגה מקדימה';
+      let data = null;
+      try { data = await res.json(); } catch (_) { /* non-JSON error page */ }
+      if (!res.ok || !data || !data.ok) {
+        alert((data && data.error) || `שגיאת שרת (${res.status}) — נסה שוב`);
+        resetParseBtn();
         return;
       }
-
-      const data = await res.json();
-      if (!data.ok) {
-        alert(data.error || 'שגיאה בניתוח הקובץ');
-        parseBtn.disabled = false;
-        parseBtn.innerHTML = '<i class="bi bi-eye me-2"></i>נתח וצג תצוגה מקדימה';
-        return;
-      }
-
-      stagingRows = data.rows;
-      renderStaging(f.name);
-
+      rows = data.rows.map((r, i) => Object.assign(r, {
+        idx: i,
+        checked: r.found,
+        hay: norm([r.makats.join(' '), r.mfr, r.file_desc, r.product_id, r.component_id, r.model].join(' ')),
+      }));
+      renderReview(f.name, data);
     } catch (err) {
       alert('שגיאת חיבור: ' + (err.message || err));
-      parseBtn.disabled = false;
-      parseBtn.innerHTML = '<i class="bi bi-eye me-2"></i>נתח וצג תצוגה מקדימה';
+      resetParseBtn();
     }
   });
 
-  // ── Render staging table ───────────────────────────────────────────────────
-  function renderStaging(fname) {
-    const found    = stagingRows.filter(r => r.found).length;
-    const notFound = stagingRows.length - found;
+  function resetParseBtn() {
+    parseBtn.disabled = false;
+    parseBtn.innerHTML = PARSE_LABEL;
+  }
 
-    document.getElementById('countFound').textContent    = found;
-    document.getElementById('countNotFound').textContent = notFound;
+  // ── Review ─────────────────────────────────────────────────────────────────
+  function colText(c) {
+    if (!c) return '<span class="text-muted">—</span>';
+    return `עמודה <strong>${esc(c.letter)}</strong>${c.name ? ` ("${esc(c.name)}")` : ''}`;
+  }
+
+  function renderReview(fname, data) {
     document.getElementById('fileNameReview').textContent = fname;
-    if (notFound > 0) document.getElementById('badgeNotFound').classList.remove('d-none');
 
-    const tbody = document.getElementById('stagingBody');
-    tbody.innerHTML = '';
+    const c = data.columns;
+    document.getElementById('detectInfo').innerHTML =
+      `מק"ט: ${colText(c.id)} · כמות: ${colText(c.qty)}` +
+      (c.mfr ? ` · מספר יצרן: ${colText(c.mfr)}` : '') +
+      (c.desc ? ` · תיאור: ${colText(c.desc)}` : '') +
+      (data.has_header ? '' : ' · <span class="text-warning-emphasis">לא זוהתה שורת כותרות — נקראו עמודות A ו-E</span>');
 
-    stagingRows.forEach((row, idx) => {
-      const tr = document.createElement('tr');
-      if (!row.found) tr.classList.add('table-warning');
+    const s = data.stats;
+    document.getElementById('statsInfo').innerHTML =
+      `נקראו <strong class="iq-num">${fmt(s.data_lines)}</strong> שורות → <strong class="iq-num">${fmt(s.items)}</strong> פריטים ייחודיים` +
+      (s.merged_lines ? ` · <strong class="iq-num">${fmt(s.merged_lines)}</strong> שורות חוזרות סוכמו` : '') +
+      (s.blank_qty ? ` · <span class="text-muted">${fmt(s.blank_qty)} שורות עם כמות ריקה נספרו כ-0</span>` : '');
 
-      tr.innerHTML = `
-        <td><input type="checkbox" class="form-check-input row-check" data-idx="${idx}"
-                   ${row.found ? 'checked' : 'disabled'} ${row.found ? '' : 'title="לא נמצא במערכת"'}></td>
-        <td class="font-monospace small fw-semibold">${esc(row.serial)}</td>
-        <td class="small text-muted">${esc(row.model) || '—'}</td>
-        <td class="text-center">
-          ${row.found
-            ? '<span class="badge bg-success-subtle text-success border border-success-subtle">נמצא</span>'
-            : '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">לא נמצא</span>'}
-        </td>
-        <td class="text-center font-monospace">${row.found ? row.current_qty : '—'}</td>
-        <td class="text-center">
-          <input type="number" class="form-control form-control-sm text-center qty-input font-monospace"
-                 data-idx="${idx}" value="${row.add_qty}" min="0" style="width:80px;margin:auto;"
-                 ${row.found ? '' : 'disabled'}>
-        </td>`;
+    renderProblems(data.problems);
 
-      tbody.appendChild(tr);
-    });
+    const found = rows.filter(r => r.found).length;
+    document.getElementById('countFound').textContent    = fmt(found);
+    document.getElementById('countNotFound').textContent = fmt(rows.length - found);
+    document.getElementById('countSummed').textContent   = fmt(rows.filter(r => r.lines > 1).length);
 
-    // Sync edited qty back into stagingRows
-    tbody.querySelectorAll('.qty-input').forEach(inp => {
-      inp.addEventListener('input', () => {
-        const idx = +inp.dataset.idx;
-        stagingRows[idx].add_qty = Math.max(0, parseInt(inp.value) || 0);
-      });
-    });
-
-    // Select-all checkbox
-    document.getElementById('checkAll').addEventListener('change', function () {
-      document.querySelectorAll('.row-check:not([disabled])').forEach(cb => {
-        cb.checked = this.checked;
-      });
-    });
+    tbody.innerHTML = rows.map(rowHtml).join('');
+    searchBox.value = '';
+    setFilter('all');
 
     stepUpload.classList.add('d-none');
     stepReview.classList.remove('d-none');
   }
 
+  function renderProblems(p) {
+    const box = document.getElementById('problemsBox');
+    const parts = [];
+    if (p.sci_count) {
+      parts.push(`<li><strong>${fmt(p.sci_count)} שורות עם מק"ט בפורמט מדעי</strong> (כמו ${num(p.sci[0].value)}) — ` +
+        `המספר נפגם כשהקובץ נשמר ב-Excel ולא ניתן לשחזר אותו. השורות האלה <u>לא נכללו</u>. ` +
+        `ייצא את הקובץ מחדש מהתלתן והעלה אותו בלי לשמור ב-Excel. שורות: ${lineList(p.sci.map(x => x.line), p.sci_count)}</li>`);
+    }
+    if (p.bad_qty_count) {
+      parts.push(`<li><strong>${fmt(p.bad_qty_count)} שורות עם כמות לא תקינה</strong> — <u>לא נכללו</u> בסכום: ` +
+        p.bad_qty.slice(0, 15).map(x => `שורה ${x.line} (מק"ט ${num(x.makat)}: "${esc(x.value)}")`).join(', ') +
+        (p.bad_qty_count > 15 ? ' ...' : '') + '</li>');
+    }
+    if (p.no_makat_count) {
+      parts.push(`<li>${fmt(p.no_makat_count)} שורות בלי מק"ט — דולגו. שורות: ${lineList(p.no_makat, p.no_makat_count)}</li>`);
+    }
+    if (!parts.length) { box.classList.add('d-none'); box.innerHTML = ''; return; }
+    box.innerHTML = `<div class="alert alert-warning small mb-0"><div class="fw-semibold mb-1">
+      <i class="bi bi-exclamation-triangle me-1"></i>שים לב לפני האישור</div><ul class="mb-0">${parts.join('')}</ul></div>`;
+    box.classList.remove('d-none');
+  }
+
+  function lineList(nums, total) {
+    return nums.slice(0, 20).join(', ') + (total > 20 ? ' ...' : '');
+  }
+
+  function rowHtml(r) {
+    const extra = r.makats.length > 1
+      ? `<div class="small text-muted" title="${esc(r.makats.join(', '))}">+ ${r.makats.length - 1} מק"טים נוספים</div>` : '';
+    const fileDesc = r.file_desc ? `<div class="small text-muted text-truncate" style="max-width:260px" title="${esc(r.file_desc)}">${esc(r.file_desc)}</div>` : '';
+
+    let item;
+    if (r.found) {
+      const via = r.match_by === 'mfr'
+        ? `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" title="המק&quot;ט לא רשום במערכת — הפריט זוהה לפי מספר יצרן ${esc(r.mfr)}">לפי מספר יצרן</span>` : '';
+      item = `<div class="fw-semibold font-monospace small">${esc(r.product_id)}${via}</div>
+              <div class="small text-muted">${esc(r.model) || ''}</div>`;
+    } else {
+      item = `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">לא נמצא במערכת</span>` +
+             (r.mfr ? `<div class="small text-muted font-monospace mt-1">מספר יצרן: ${esc(r.mfr)}</div>` : '');
+    }
+
+    const flags = [];
+    if (r.flags.includes('fraction')) flags.push(`<div class="small text-warning-emphasis">עוגל מ-${num(r.sum_exact)}</div>`);
+    if (r.flags.includes('negative')) flags.push(`<div class="small text-danger">סכום שלילי (${num(r.sum_exact)})<br>נקבע 0</div>`);
+
+    const linesCell = r.lines > 1
+      ? `<span class="badge rounded-pill bg-info text-dark iq-lines-btn" data-toggle="${r.idx}" title="הצג פירוט">×${r.lines} <i class="bi bi-chevron-down"></i></span>`
+      : `<span class="text-muted small">1</span>`;
+
+    return `
+      <tr data-idx="${r.idx}" class="${r.found ? '' : 'text-muted'}">
+        <td><input type="checkbox" class="form-check-input row-check" data-idx="${r.idx}"
+                   ${r.found ? (r.checked ? 'checked' : '') : 'disabled title="לא נמצא במערכת — לא ניתן לעדכן"'}></td>
+        <td><div class="font-monospace fw-semibold small">${esc(r.serial)}</div>${extra}${fileDesc}</td>
+        <td>${item}</td>
+        <td class="text-center">${linesCell}</td>
+        <td class="text-center font-monospace iq-num">${r.found ? fmt(r.current_qty) : '—'}</td>
+        <td class="text-center">
+          <input type="number" class="form-control form-control-sm text-center qty-input font-monospace iq-num"
+                 data-idx="${r.idx}" value="${r.add_qty}" min="0" step="1" style="width:100px;margin:auto;"
+                 ${r.found ? '' : 'disabled'}>
+          ${flags.join('')}
+        </td>
+        <td class="text-center iq-num" data-delta="${r.idx}">${deltaHtml(r)}</td>
+      </tr>
+      <tr class="iq-detail d-none" data-detail="${r.idx}">
+        <td></td>
+        <td colspan="6" class="small">
+          <span class="text-muted me-1">פירוט הסכום:</span>
+          ${r.parts.map(p => `<span class="iq-part iq-num">שורה ${p.line}: <strong>${num(p.qty)}</strong></span>`).join('')}
+          ${r.lines > r.parts.length ? `<span class="text-muted">ועוד ${r.lines - r.parts.length} שורות</span>` : ''}
+          <span class="ms-2">= <strong class="iq-num">${num(r.sum_exact)}</strong></span>
+          ${r.makats.length > 1 ? `<div class="text-muted mt-1">מק"טים שאוחדו: <span class="font-monospace">${esc(r.makats.join(', '))}</span></div>` : ''}
+        </td>
+      </tr>`;
+  }
+
+  function deltaHtml(r) {
+    if (!r.found) return '<span class="text-muted">—</span>';
+    if (!validQty(r.add_qty)) return '<span class="text-danger">?</span>';
+    const d = r.add_qty - r.current_qty;
+    if (d === 0) return '<span class="text-muted">ללא שינוי</span>';
+    return d > 0 ? `<span class="text-success fw-semibold" dir="ltr">+${fmt(d)}</span>`
+                 : `<span class="text-danger fw-semibold" dir="ltr">${fmt(d)}</span>`;
+  }
+
+  // ── Table interactions (delegated) ─────────────────────────────────────────
+  tbody.addEventListener('input', e => {
+    const inp = e.target.closest('.qty-input');
+    if (!inp) return;
+    const r = rows[+inp.dataset.idx];
+    const v = inp.value.trim();
+    r.add_qty = /^\d+$/.test(v) ? parseInt(v, 10) : NaN;
+    inp.classList.toggle('is-invalid', !validQty(r.add_qty));
+    tbody.querySelector(`[data-delta="${r.idx}"]`).innerHTML = deltaHtml(r);
+    if (activeFilter === 'changed') applyFilters();
+  });
+
+  tbody.addEventListener('change', e => {
+    const cb = e.target.closest('.row-check');
+    if (!cb) return;
+    rows[+cb.dataset.idx].checked = cb.checked;
+    updateSelection();
+  });
+
+  tbody.addEventListener('click', e => {
+    const t = e.target.closest('[data-toggle]');
+    if (!t) return;
+    const detail = tbody.querySelector(`[data-detail="${t.dataset.toggle}"]`);
+    detail.classList.toggle('d-none');
+    t.querySelector('i').className = detail.classList.contains('d-none') ? 'bi bi-chevron-down' : 'bi bi-chevron-up';
+  });
+
+  checkAll.addEventListener('change', () => {
+    visibleRows().filter(r => r.found).forEach(r => {
+      r.checked = checkAll.checked;
+      const cb = tbody.querySelector(`.row-check[data-idx="${r.idx}"]`);
+      if (cb) cb.checked = checkAll.checked;
+    });
+    updateSelection();
+  });
+
+  // ── Search + filters ───────────────────────────────────────────────────────
+  document.getElementById('filterChips').addEventListener('click', e => {
+    const b = e.target.closest('[data-filter]');
+    if (b) setFilter(b.dataset.filter);
+  });
+
+  let searchTimer = null;
+  searchBox.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(applyFilters, 120);
+  });
+
+  function setFilter(f) {
+    activeFilter = f;
+    document.querySelectorAll('#filterChips .iq-chip').forEach(b => b.classList.toggle('active', b.dataset.filter === f));
+    applyFilters();
+  }
+
+  function matchesFilter(r) {
+    switch (activeFilter) {
+      case 'found':    return r.found;
+      case 'notfound': return !r.found;
+      case 'changed':  return r.found && r.add_qty !== r.current_qty;
+      case 'summed':   return r.lines > 1;
+      default:         return true;
+    }
+  }
+
+  function visibleRows() {
+    const terms = norm(searchBox.value).split(' ').filter(Boolean);
+    return rows.filter(r => matchesFilter(r) && terms.every(t => r.hay.includes(t)));
+  }
+
+  function applyFilters() {
+    const visible = new Set(visibleRows().map(r => r.idx));
+    tbody.querySelectorAll('tr[data-idx]').forEach(tr => {
+      const show = visible.has(+tr.dataset.idx);
+      tr.classList.toggle('d-none', !show);
+      if (!show) {
+        const d = tbody.querySelector(`[data-detail="${tr.dataset.idx}"]`);
+        if (d) d.classList.add('d-none');
+      }
+    });
+    document.getElementById('visibleInfo').textContent = `מציג ${fmt(visible.size)} מתוך ${fmt(rows.length)}`;
+    document.getElementById('emptySearch').classList.toggle('d-none', visible.size > 0);
+    updateSelection();
+  }
+
+  function updateSelection() {
+    const sel = rows.filter(r => r.found && r.checked).length;
+    document.getElementById('selectedInfo').textContent = `נבחרו ${fmt(sel)} פריטים לעדכון`;
+    commitBtn.innerHTML = sel ? `<i class="bi bi-check2-circle me-2"></i>אשר ועדכן ${fmt(sel)} פריטים` : COMMIT_LABEL;
+    const vis = visibleRows().filter(r => r.found);
+    checkAll.checked = vis.length > 0 && vis.every(r => r.checked);
+    checkAll.indeterminate = !checkAll.checked && vis.some(r => r.checked);
+  }
+
   // ── Commit ─────────────────────────────────────────────────────────────────
-  document.getElementById('commitBtn').addEventListener('click', async () => {
-    const checked = [...document.querySelectorAll('.row-check:checked')].map(cb => +cb.dataset.idx);
-    if (!checked.length) { alert('לא נבחרו שורות לעדכון.'); return; }
+  commitBtn.addEventListener('click', async () => {
+    const selected = rows.filter(r => r.found && r.checked);
+    if (!selected.length) { alert('לא נבחרו פריטים לעדכון.'); return; }
+    const bad = selected.filter(r => !validQty(r.add_qty));
+    if (bad.length) {
+      alert(`יש ${bad.length} פריטים מסומנים עם כמות לא תקינה (למשל ${bad[0].serial}). תקן או בטל את הסימון שלהם.`);
+      return;
+    }
+    if (!confirm(`לעדכן ${selected.length} פריטים?\nהכמות הנוכחית של כל פריט תוחלף בכמות שבעמודה "כמות חדשה".`)) return;
 
-    const payload = checked
-      .map(idx => stagingRows[idx])
-      .filter(r => r.found && r.add_qty >= 0)
-      .map(r => ({ asset_id: r.asset_id, serial: r.serial, add_qty: r.add_qty }));
-
-    if (!payload.length) { alert('אין שורות תקינות לעדכון.'); return; }
-
-    const btn = document.getElementById('commitBtn');
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>מעדכן...';
+    commitBtn.disabled = true;
+    commitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>מעדכן...';
 
     try {
-      const res  = await fetch('{{ url_for("assets.import_qty_commit") }}', {
+      const res = await fetch('{{ url_for("assets.import_qty_commit") }}', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(selected.map(r => ({ asset_id: r.asset_id, serial: r.serial, add_qty: r.add_qty }))),
       });
-      if (!res.ok) throw new Error('Server error ' + res.status);
-      const data = await res.json();
-      if (!data.ok) throw new Error(data.error || 'שגיאה בעדכון');
-
+      let data = null;
+      try { data = await res.json(); } catch (_) { /* non-JSON */ }
+      if (!res.ok || !data || !data.ok) throw new Error((data && data.error) || ('Server error ' + res.status));
       renderResults(data);
       stepReview.classList.add('d-none');
       stepResults.classList.remove('d-none');
-
     } catch (err) {
-      alert('שגיאת רשת — נסה שוב');
-      btn.disabled = false;
-      btn.innerHTML = '<i class="bi bi-check2-circle me-2"></i>אשר ועדכן מלאי';
+      alert('העדכון נכשל: ' + (err.message || err) + '\nלא בטוח אם חלק מהפריטים עודכנו — בדוק במסך המלאי לפני שתנסה שוב.');
+      commitBtn.disabled = false;
+      updateSelection();
     }
   });
 
-  // ── Render results ─────────────────────────────────────────────────────────
+  // ── Results ────────────────────────────────────────────────────────────────
   function renderResults(data) {
-    const badges = document.getElementById('resultBadges');
-    badges.innerHTML = `
-      <span class="badge bg-success fs-6 px-3 py-2">
-        <i class="bi bi-check2 me-1"></i>${data.updated.length} עודכנו
-      </span>
-      ${data.errors.length ? `<span class="badge bg-danger fs-6 px-3 py-2">
-        <i class="bi bi-x me-1"></i>${data.errors.length} שגיאות</span>` : ''}`;
+    document.getElementById('resultBadges').innerHTML = `
+      <span class="badge bg-success fs-6 px-3 py-2"><i class="bi bi-check2 me-1"></i>${fmt(data.updated.length)} עודכנו</span>
+      ${data.errors.length ? `<span class="badge bg-danger fs-6 px-3 py-2"><i class="bi bi-x me-1"></i>${fmt(data.errors.length)} שגיאות: ${esc(data.errors.slice(0, 10).join(', '))}</span>` : ''}`;
 
-    const body = document.getElementById('resultBody');
-    if (data.updated.length) {
-      body.innerHTML = `
-        <h6 class="fw-semibold text-success mb-2"><i class="bi bi-check2-circle me-1"></i>עודכנו בהצלחה</h6>
-        <div class="table-responsive">
-          <table class="table table-sm align-middle mb-0">
-            <thead class="table-light">
-              <tr><th>מקט רכיב</th><th>תיאור</th><th class="text-center">כמות חדשה</th></tr>
-            </thead>
-            <tbody>
-              ${data.updated.map(r => `
-                <tr>
-                  <td class="font-monospace small fw-semibold">${esc(r.component_id || r.serial)}</td>
-                  <td class="small text-muted">${esc(r.model) || '—'}</td>
-                  <td class="text-center">
-                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2">
-                      ${r.new_qty}
-                    </span>
-                  </td>
-                </tr>`).join('')}
-            </tbody>
-          </table>
-        </div>`;
-    }
+    document.getElementById('resultBody').innerHTML = data.updated.length ? `
+      <div class="table-responsive iq-table-wrap">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light">
+            <tr><th>Product ID</th><th>מקט רכיב</th><th>תיאור</th><th class="text-center">לפני</th><th class="text-center">אחרי</th></tr>
+          </thead>
+          <tbody>
+            ${data.updated.map(r => `
+              <tr>
+                <td class="font-monospace small fw-semibold">${esc(r.serial)}</td>
+                <td class="font-monospace small text-muted">${esc(r.component_id) || '—'}</td>
+                <td class="small text-muted">${esc(r.model) || '—'}</td>
+                <td class="text-center iq-num text-muted">${fmt(r.old_qty)}</td>
+                <td class="text-center"><span class="badge bg-success-subtle text-success border border-success-subtle px-2 iq-num">${fmt(r.new_qty)}</span></td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>` : '';
   }
 
   // ── Restart ────────────────────────────────────────────────────────────────
@@ -340,23 +524,39 @@
     fileInput.value = '';
     selectedFile = null;
     fileLabel.textContent = 'CSV בלבד';
-    parseBtn.disabled = true;
-    parseBtn.innerHTML = '<i class="bi bi-eye me-2"></i>נתח וצג תצוגה מקדימה';
+    resetParseBtn();
     dropZone.style.borderColor = '';
     dropZone.style.background  = '';
-    stagingRows = [];
-    document.getElementById('badgeNotFound').classList.add('d-none');
-    document.getElementById('commitBtn').disabled = false;
-    document.getElementById('commitBtn').innerHTML = '<i class="bi bi-check2-circle me-2"></i>אשר ועדכן מלאי';
+    rows = [];
+    tbody.innerHTML = '';
+    searchBox.value = '';
+    commitBtn.disabled = false;
+    commitBtn.innerHTML = COMMIT_LABEL;
   }
 
   document.getElementById('btnRestart').addEventListener('click', restart);
   document.getElementById('btnRestart2').addEventListener('click', restart);
   document.getElementById('btnNewImport').addEventListener('click', restart);
 
-  // ── XSS-safe escape ────────────────────────────────────────────────────────
+  // ── Helpers ────────────────────────────────────────────────────────────────
+  function validQty(n) { return Number.isInteger(n) && n >= 0; }
+
+  function fmt(n) { return Number(n).toLocaleString('en-US'); }
+
+  // Signed/decimal numbers must stay LTR inside Hebrew text, or "-5" renders as "5-".
+  function num(s) { return `<bdi dir="ltr">${esc(s)}</bdi>`; }
+
+  // Search normalisation: case-insensitive, ignores quotes/gershayim, so מקט finds מק"ט.
+  function norm(s) {
+    return String(s || '').toLowerCase()
+      .replace(/["'`׳״“”‘’]/g, '')
+      .replace(/\s+/g, ' ').trim();
+  }
+
   function esc(s) {
-    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
 })();

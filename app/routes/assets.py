@@ -471,24 +471,114 @@ def reorder_assets():
 
 # ── CSV quantity import ───────────────────────────────────────────────────────
 
+# Invisible bidi/format marks that Hebrew exports (Tiltan, Excel) sprinkle into cells.
+_INVISIBLE_RE = re.compile('[\ufeff\u00a0\u200b-\u200f\u202a-\u202e\u2066-\u2069]')
+# Quote-like marks: ASCII " ' `, Hebrew geresh/gershayim ׳ ״, typographic quotes.
+_QUOTES = '"\'`\u05f3\u05f4\u201c\u201d\u201e\u2018\u2019'
+_SCI_RE      = re.compile(r'^[+-]?\d+(\.\d+)?[eE][+-]?\d+$')
+_THOUSANDS_RE = re.compile(r'^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$')
+
+
 def _csv_norm(s):
-    return re.sub(r'[\s.\-_#/]', '', (s or '').lower())
+    """Header normalisation: 'מק"ט', 'מק״ט', ' מקט ' and 'מק\'ט' all become 'מקט'."""
+    s = _INVISIBLE_RE.sub('', s or '').lower()
+    return re.sub(r'[\s.\-_#/\\:()' + re.escape(_QUOTES) + ']', '', s)
 
-def _csv_col(row, *names):
-    norm = {_csv_norm(n) for n in names}
-    for k, v in row.items():
-        if k and _csv_norm(k) in norm:
-            return (v or '').strip()
-    return ''
 
-_SERIAL_COLS = (
-    'product id', 'productid', 'product_id',
-    'מקט יצרן', 'מקט', 'מקט רכיב', 'שם רכיב',
-    'mfr part no', 'manufacturer part no', 'manufacturer part number',
-    'serial number', 'serial', 'part no', 'part number',
-    'partnumber', 'partno', 'component id', 'component', 'componentid',
+def _clean_cell(v):
+    v = _INVISIBLE_RE.sub(' ', v or '').strip()
+    if v.startswith('="') and v.endswith('"'):   # Excel text-forcing form: ="0801234"
+        v = v[2:-1]
+    return v.strip().strip(_QUOTES).strip()
+
+
+def _clean_makat(v):
+    """Returns (display_value, problem). Numbers Excel turned into '801234567.0'
+    are restored; scientific notation ('8.01E+08') has lost digits and can't be."""
+    v = re.sub(r'\s+', ' ', _clean_cell(v))
+    if v.startswith("'"):
+        v = v[1:].strip()
+    if not v:
+        return '', None
+    if _SCI_RE.match(v):
+        return v, 'sci'
+    m = re.fullmatch(r'(\d+)\.0+', v)
+    if m:
+        v = m.group(1)
+    return v, None
+
+
+def _match_key(v):
+    return re.sub(r'\s+', ' ', _INVISIBLE_RE.sub(' ', v or '')).strip().lower()
+
+
+def _parse_qty(v):
+    """Returns (Decimal or None, problem). Blank counts as 0. Handles '1,234',
+    '15.0', '15 ', '"15"'. Anything else is rejected rather than guessed."""
+    from decimal import Decimal, InvalidOperation
+    v = _clean_cell(v).replace(' ', '')
+    if not v:
+        return Decimal(0), 'blank'
+    if _THOUSANDS_RE.match(v):
+        v = v.replace(',', '')
+    try:
+        d = Decimal(v)
+    except InvalidOperation:
+        return None, 'invalid'
+    if not d.is_finite():
+        return None, 'invalid'
+    return d, None
+
+
+# Recognised header names, in priority order (first match wins).
+_ID_COLS = (
+    'מקט', 'מקט רכיב', 'מספר קטלוגי', 'קוד פריט', 'מספר פריט', 'שם רכיב',
+    'component id', 'componentid', 'component', 'asset id', 'assetid', 'makat',
+    'product id', 'productid', 'מקט יצרן', 'part number', 'part no', 'partnumber',
+    'partno', 'serial number', 'serial',
 )
-_QTY_COLS = ('stock qty', 'stockqty', 'כמות', 'quantity', 'qty')
+_QTY_COLS  = ('מלאי קיים', 'כמות', 'כמות במלאי', 'מלאי', 'quantity', 'qty', 'stock qty', 'stockqty', 'stock')
+_DESC_COLS = ('תאור פריט', 'תיאור פריט', 'תאור', 'תיאור', 'description', 'descript', 'דגם', 'model')
+_MFR_COLS  = ('מספר יצרן', 'מקט יצרן', 'mfr part no', 'manufacturer part no',
+              'manufacturer part number', 'part number')
+
+_ID_FALLBACK_IDX  = 0   # column A — the Tiltan export's מק"ט
+_QTY_FALLBACK_IDX = 4   # column E — the Tiltan export's מלאי קיים
+
+
+def _col_letter(idx):
+    s = ''
+    idx += 1
+    while idx:
+        idx, r = divmod(idx - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def _find_col(norm_headers, names, exclude=()):
+    for name in names:
+        n = _csv_norm(name)
+        for i, h in enumerate(norm_headers):
+            if h == n and i not in exclude:
+                return i
+    return None
+
+
+def _decode_csv(raw):
+    for enc in ('utf-8-sig', 'cp1255'):
+        try:
+            return raw.decode(enc), enc
+        except UnicodeDecodeError:
+            continue
+    return raw.decode('latin-1'), 'latin-1'
+
+
+def _sniff_delimiter(text):
+    sample = '\n'.join(text.splitlines()[:20])
+    try:
+        return csv.Sniffer().sniff(sample, delimiters=',;\t|').delimiter
+    except csv.Error:
+        return ','
 
 
 @assets_bp.route('/<id>/photo')
@@ -632,8 +722,13 @@ def export_selected():
 @assets_bp.route('/import-qty/template')
 @login_required
 def import_qty_template():
-    sample = 'מקט רכיב,כמות\nFTX1234A5BC,50\nGLC-SX-MMD,30\nWS-C2960X,10\n'
-    return Response(sample.encode('utf-8-sig'), mimetype='text/csv; charset=utf-8-sig',
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator='\n')
+    w.writerow(['מק"ט', 'תאור פריט', 'מספר יצרן', 'מיקום', 'מלאי קיים'])
+    w.writerow(['801234567', 'מודול אופטי', 'GLC-SX-MMD', 'מחסן 1', '30'])
+    w.writerow(['801234567', 'מודול אופטי', 'GLC-SX-MMD', 'מחסן 2', '12'])
+    w.writerow(['801234999', 'ספק כוח', 'PWR-C1-350WAC', 'מחסן 1', '5'])
+    return Response(buf.getvalue().encode('utf-8-sig'), mimetype='text/csv; charset=utf-8-sig',
                     headers={'Content-Disposition': 'attachment; filename="qty_template.csv"'})
 
 
@@ -652,69 +747,204 @@ def import_qty_preview():
         abort(403)
 
     f = request.files.get('csv_file')
-    if not f or not f.filename.lower().endswith('.csv'):
-        return jsonify({'ok': False, 'error': 'CSV files only'}), 400
+    if not f or not (f.filename or '').lower().endswith('.csv'):
+        return jsonify({'ok': False, 'error': 'יש להעלות קובץ CSV בלבד.'}), 400
 
     try:
-        raw = f.stream.read()
-        stream = io.StringIO(raw.decode('utf-8-sig'))
-    except UnicodeDecodeError:
-        try:
-            stream = io.StringIO(raw.decode('windows-1255'))
-        except Exception:
-            return jsonify({'ok': False, 'error': 'Encoding error — save as UTF-8 CSV'}), 400
-
-    try:
-        # Single bulk fetch — avoids N×2 slow iexact regex queries per row
-        by_comp   = {}
-        by_serial = {}
-        for a in Asset.objects.only('id', 'component_id', 'serial_number', 'model', 'quantity'):
-            try:
-                if a.component_id:
-                    by_comp[str(a.component_id).lower()] = a
-                if a.serial_number:
-                    by_serial[str(a.serial_number).lower()] = a
-            except Exception:
-                pass
-
-        rows = []
-        for row in csv.DictReader(stream):
-            serial = _csv_col(row, *_SERIAL_COLS)
-            if not serial:
-                continue
-
-            try:
-                add_qty = max(0, int(_csv_col(row, *_QTY_COLS)))
-            except (ValueError, TypeError):
-                add_qty = 0
-
-            key   = serial.lower()
-            asset = by_comp.get(key) or by_serial.get(key)
-
-            entry = {
-                'serial': serial, 'asset_id': None, 'component_id': '',
-                'model': '', 'found': False, 'current_qty': 0, 'add_qty': add_qty,
-            }
-
-            if asset:
-                entry.update({
-                    'asset_id':     str(asset.id),
-                    'component_id': str(asset.component_id or asset.serial_number or ''),
-                    'model':        str(asset.model or ''),
-                    'found':        True,
-                    'current_qty':  int(asset.quantity or 0),
-                })
-
-            rows.append(entry)
-
-        if not rows:
-            return jsonify({'ok': False, 'error': 'הקובץ ריק או שאין עמודת מזהה מוכרת (מקט רכיב / serial number).'}), 400
-        return jsonify({'ok': True, 'rows': rows})
-
-    except Exception as e:
+        result = _build_qty_preview(f.stream.read())
+    except ValueError as e:
+        return jsonify({'ok': False, 'error': str(e)}), 400
+    except Exception:
         import traceback as _tb
         current_app.logger.error('import_qty_preview error:\n' + _tb.format_exc())
         return jsonify({'ok': False, 'error': 'שגיאה בעיבוד הקובץ. בדוק את הפורמט ונסה שוב.'}), 400
+
+    return jsonify({'ok': True, **result})
+
+
+def _build_qty_preview(raw):
+    """Parses the uploaded CSV and returns one row per item, with the quantity
+    SUMMED over every line in the file that belongs to it (Tiltan lists the
+    same מק"ט once per storage location). Raises ValueError with a Hebrew
+    message for problems the user has to fix in the file."""
+    from decimal import Decimal, ROUND_HALF_UP
+
+    text, encoding = _decode_csv(raw)
+    if not text.strip():
+        raise ValueError('הקובץ ריק.')
+    delimiter = _sniff_delimiter(text)
+    lines = [r for r in csv.reader(io.StringIO(text), delimiter=delimiter)]
+    while lines and not any(_clean_cell(c) for c in lines[0]):
+        lines.pop(0)
+    if not lines:
+        raise ValueError('הקובץ ריק.')
+
+    header = lines[0]
+    norm_headers = [_csv_norm(h) for h in header]
+    id_idx   = _find_col(norm_headers, _ID_COLS)
+    qty_idx  = _find_col(norm_headers, _QTY_COLS, exclude={id_idx})
+    has_header = id_idx is not None or qty_idx is not None
+    ncols = max(len(r) for r in lines[:50])
+
+    if id_idx is None:
+        id_idx = _ID_FALLBACK_IDX
+    if qty_idx is None:
+        if ncols <= _QTY_FALLBACK_IDX:
+            raise ValueError('לא נמצאה עמודת כמות. צפוי: כותרת "מלאי קיים" / "כמות", או כמות בעמודה E.')
+        qty_idx = _QTY_FALLBACK_IDX
+    if id_idx == qty_idx:
+        raise ValueError('עמודת המק"ט ועמודת הכמות זוהו כאותה עמודה — בדוק את שורת הכותרות.')
+
+    desc_idx = _find_col(norm_headers, _DESC_COLS, exclude={id_idx, qty_idx}) if has_header else None
+    mfr_idx  = _find_col(norm_headers, _MFR_COLS, exclude={id_idx, qty_idx}) if has_header else None
+
+    data_lines = lines[1:] if has_header else lines
+    first_line_no = 2 if has_header else 1
+
+    def col_info(idx):
+        if idx is None:
+            return None
+        name = _clean_cell(header[idx]) if has_header and idx < len(header) else ''
+        return {'letter': _col_letter(idx), 'name': name}
+
+    # Lookup tables for matching. Product IDs are unique; Asset IDs are not
+    # enforced unique, so an ambiguous Asset ID is reported rather than guessed.
+    by_comp, by_serial, ambiguous_comp = {}, {}, set()
+    for a in Asset.objects.only('id', 'component_id', 'serial_number', 'model', 'quantity'):
+        if a.component_id:
+            k = _match_key(str(a.component_id))
+            if k in by_comp and by_comp[k].id != a.id:
+                ambiguous_comp.add(k)
+            by_comp.setdefault(k, a)
+        if a.serial_number:
+            by_serial.setdefault(_match_key(str(a.serial_number)), a)
+
+    def find_asset(makat, mfr):
+        k = _match_key(makat)
+        if k and k not in ambiguous_comp and k in by_comp:
+            return by_comp[k], 'makat'
+        if k and k in by_serial:
+            return by_serial[k], 'makat'
+        if mfr:
+            for cand in (mfr, mfr.split('|')[0]):
+                ck = _match_key(cand)
+                if ck and ck in by_serial:
+                    return by_serial[ck], 'mfr'
+        return None, None
+
+    def cell(r, idx):
+        return r[idx] if idx is not None and idx < len(r) else ''
+
+    groups = {}
+    order = []
+    stats = {'data_lines': 0, 'used_lines': 0, 'blank_qty': 0}
+    problems = {'no_makat': [], 'bad_qty': [], 'sci': []}
+
+    for offset, r in enumerate(data_lines):
+        line_no = first_line_no + offset
+        if not any(_clean_cell(c) for c in r):
+            continue
+        stats['data_lines'] += 1
+
+        makat, makat_problem = _clean_makat(cell(r, id_idx))
+        if not makat:
+            problems['no_makat'].append(line_no)
+            continue
+        if makat_problem == 'sci':
+            problems['sci'].append({'line': line_no, 'value': makat})
+            continue
+
+        qty, qty_problem = _parse_qty(cell(r, qty_idx))
+        if qty is None:
+            problems['bad_qty'].append({'line': line_no, 'makat': makat,
+                                        'value': _clean_cell(cell(r, qty_idx))[:30]})
+            continue
+        if qty_problem == 'blank':
+            stats['blank_qty'] += 1
+
+        mfr  = re.sub(r'\s+', ' ', _clean_cell(cell(r, mfr_idx)))
+        desc = re.sub(r'\s+', ' ', _clean_cell(cell(r, desc_idx)))
+        asset, match_by = find_asset(makat, mfr)
+        gkey = ('asset', str(asset.id)) if asset else ('makat', _match_key(makat))
+
+        g = groups.get(gkey)
+        if g is None:
+            g = groups[gkey] = {
+                'asset': asset, 'match_by': match_by, 'makats': [], 'mfr': mfr,
+                'desc': desc, 'total': Decimal(0), 'parts': [], 'lines': 0,
+                'first_line': line_no,
+            }
+            order.append(gkey)
+        if makat not in g['makats']:
+            g['makats'].append(makat)
+        if not g['mfr'] and mfr:
+            g['mfr'] = mfr
+        if not g['desc'] and desc:
+            g['desc'] = desc
+        if match_by == 'makat':
+            g['match_by'] = 'makat'
+        g['total'] += qty
+        g['lines'] += 1
+        if len(g['parts']) < 60:
+            g['parts'].append({'line': line_no, 'qty': _fmt_decimal(qty)})
+        stats['used_lines'] += 1
+
+    if not groups:
+        if problems['sci']:
+            raise ValueError('כל המק"טים בקובץ בפורמט מדעי (כמו 8.01E+08) — הקובץ נשמר ב-Excel והמספרים נפגמו. '
+                             'יש לייצא מחדש מהתלתן ולהעלות בלי לשמור ב-Excel.')
+        raise ValueError(f'לא נמצאו שורות עם מק"ט בעמודה {_col_letter(id_idx)}. בדוק שזה קובץ הייצוא הנכון.')
+
+    rows = []
+    for gkey in order:
+        g = groups[gkey]
+        total = g['total']
+        flags = []
+        if total != total.to_integral_value():
+            flags.append('fraction')
+        qty_int = int(total.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+        if qty_int < 0:
+            flags.append('negative')
+            qty_int = 0
+        a = g['asset']
+        rows.append({
+            'serial':       g['makats'][0],
+            'makats':       g['makats'],
+            'mfr':          g['mfr'],
+            'file_desc':    g['desc'],
+            'lines':        g['lines'],
+            'parts':        g['parts'],
+            'sum_exact':    _fmt_decimal(total),
+            'flags':        flags,
+            'add_qty':      qty_int,
+            'found':        a is not None,
+            'match_by':     g['match_by'],
+            'asset_id':     str(a.id) if a else None,
+            'product_id':   (a.serial_number or '') if a else '',
+            'component_id': (a.component_id or '') if a else '',
+            'model':        (a.model or '') if a else '',
+            'current_qty':  int(a.quantity or 0) if a else 0,
+        })
+
+    return {
+        'rows': rows,
+        'columns': {'id': col_info(id_idx), 'qty': col_info(qty_idx),
+                    'desc': col_info(desc_idx), 'mfr': col_info(mfr_idx)},
+        'has_header': has_header,
+        'encoding': encoding,
+        'stats': {**stats, 'items': len(rows),
+                  'merged_lines': stats['used_lines'] - len(rows)},
+        'problems': {
+            'no_makat': problems['no_makat'][:50], 'no_makat_count': len(problems['no_makat']),
+            'bad_qty':  problems['bad_qty'][:50],  'bad_qty_count':  len(problems['bad_qty']),
+            'sci':      problems['sci'][:50],      'sci_count':      len(problems['sci']),
+        },
+    }
+
+
+def _fmt_decimal(d):
+    s = format(d.normalize(), 'f')
+    return s if s not in ('-0',) else '0'
 
 
 @assets_bp.route('/import-qty/commit', methods=['POST'])
@@ -729,31 +959,49 @@ def import_qty_commit():
     if len(data) == 0:
         return jsonify({'ok': False, 'error': 'אין פריטים לעדכון.'}), 400
 
-    updated, errors = [], []
+    from bson import ObjectId
+    from bson.errors import InvalidId
+
+    # The preview already merges every file line of an item into one row; if the
+    # same asset still arrives twice, the quantities are added, never overwritten.
+    targets, order, errors = {}, [], []
     for item in data:
-        asset_id = item.get('asset_id')
+        if not isinstance(item, dict):
+            continue
+        serial = str(item.get('serial') or '?')
         try:
-            add_qty = int(item.get('add_qty', 0))
-        except (ValueError, TypeError):
-            errors.append(item.get('serial', '?'))
+            qty = int(item.get('add_qty'))
+            oid = ObjectId(str(item.get('asset_id')))
+        except (ValueError, TypeError, InvalidId):
+            errors.append(serial)
             continue
-
-        if not asset_id or add_qty < 0:
+        if qty < 0:
+            errors.append(serial)
             continue
+        if oid not in targets:
+            targets[oid] = 0
+            order.append((oid, serial))
+        targets[oid] += qty
 
-        asset = Asset.objects(id=asset_id).first()
+    updated = []
+    for oid, serial in order:
+        asset = Asset.objects(id=oid).first()
         if not asset:
-            errors.append(asset_id)
+            errors.append(serial)
             continue
-
-        asset.quantity = add_qty
+        old_qty = int(asset.quantity or 0)
+        asset.quantity = targets[oid]
         asset.save()
         updated.append({
             'serial':       asset.serial_number,
             'component_id': asset.component_id or '',
             'model':        asset.model or '',
+            'old_qty':      old_qty,
             'new_qty':      asset.quantity,
         })
+
+    if updated:
+        cache.delete_memoized(_fetch_assets_unfiltered)
 
     return jsonify({'ok': True, 'updated': updated, 'errors': errors})
 
