@@ -43,6 +43,7 @@ class Asset(me.Document):
     asset_type     = me.ReferenceField('AssetType', db_field='asset_type_id')
     model          = me.StringField(max_length=150)
     manufacturer   = me.StringField(max_length=150)
+    subcategory    = me.StringField(max_length=60)   # optional manual sub-group inside the category; blank = automatic
     status         = me.StringField(default='in_storage', choices=STATUSES)
     notes          = me.StringField()
     price          = me.FloatField()

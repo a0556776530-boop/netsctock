@@ -123,6 +123,7 @@ class AssetForm(FlaskForm):
     asset_type_id = SelectField('Asset Type', coerce=str, validators=[DataRequired()])
     model         = StringField('Description',     validators=[Optional(), Length(max=150)])
     manufacturer  = StringField('Manufacturer',    validators=[Optional(), Length(max=150)])
+    subcategory   = StringField('Sub-category',    validators=[Optional(), Length(max=60)])
     notes         = TextAreaField('Notes',         validators=[Optional()])
     price_usd     = DecimalField('Price USD ($)',  validators=[Optional(), NumberRange(min=0)], places=0)
     price_nis     = DecimalField('Price NIS (₪)',  validators=[Optional(), NumberRange(min=0)], places=0)
@@ -132,6 +133,60 @@ class AssetForm(FlaskForm):
 
     def populate_choices(self):
         self.asset_type_id.choices = _type_choices()
+
+
+# ── Sub-categories inside a category ─────────────────────────────────────────
+
+# A router's family is read from its model number, so every existing and future
+# router lands in the right sub-group with no data changes. An asset's own
+# `subcategory` field (set on its edit form) always wins over the automatic one.
+_OTHER_SUBGROUP = 'אחר'
+_ROUTER_FAMILIES = (                       # (label, test on the upper-cased model number), in display order
+    ('ASR',              lambda m: m.startswith('ASR')),
+    ('ISR',              lambda m: m.startswith('ISR')),
+    ('Cisco 2800/2900',  lambda m: m.startswith('CISCO28') or m.startswith('CISCO29')),
+    ('C1100',            lambda m: m.startswith('C11')),
+    ('Catalyst 8000',    lambda m: m.startswith('C83') or m.startswith('C85')),
+    ('Meraki',           lambda m: re.match(r'(MX|MG)\d', m) is not None),
+    ('MAX / Balance',    lambda m: m.startswith('MAX') or m.startswith('BALANCE')),
+)
+_ROUTER_ORDER = [label for label, _ in _ROUTER_FAMILIES]
+
+
+def _subgroup_for(asset, type_name):
+    manual = (getattr(asset, 'subcategory', None) or '').strip()
+    if manual:
+        return manual
+    if type_name == 'Routers':
+        model = (asset.serial_number or '').strip().upper()
+        for label, test in _ROUTER_FAMILIES:
+            if test(model):
+                return label
+        return _OTHER_SUBGROUP
+    return None
+
+
+def _apply_subgroups(items, type_name):
+    """Tags each asset with `_subgroup` and, if the category uses sub-groups at all,
+    returns the items stably re-ordered so each sub-group is contiguous (the
+    current order, drag-and-drop or column sort, is kept inside each sub-group)."""
+    for a in items:
+        a._subgroup = _subgroup_for(a, type_name)
+    if not any(a._subgroup for a in items):
+        return items
+    for a in items:
+        if not a._subgroup:
+            a._subgroup = _OTHER_SUBGROUP
+
+    def rank(a):
+        s = a._subgroup
+        if s == _OTHER_SUBGROUP:
+            return (2, 0, '')
+        if s in _ROUTER_ORDER:
+            return (0, _ROUTER_ORDER.index(s), '')
+        return (1, 0, s.lower())
+
+    return sorted(items, key=rank)
 
 
 # ── List ─────────────────────────────────────────────────────────────────────
@@ -216,11 +271,17 @@ def list_assets():
     seen = set()
     for cat in CATEGORY_ORDER:
         if cat in by_type:
-            grouped_assets.append((CATEGORY_LABELS.get(cat, cat), by_type[cat]))
+            grouped_assets.append((CATEGORY_LABELS.get(cat, cat), _apply_subgroups(by_type[cat], cat)))
             seen.add(cat)
     for cat, items in by_type.items():
         if cat not in seen:
-            grouped_assets.append((cat, items))
+            grouped_assets.append((cat, _apply_subgroups(items, cat)))
+
+    sub_counts = {}
+    for label, items in grouped_assets:
+        for a in items:
+            if a._subgroup:
+                sub_counts[label + '|' + a._subgroup] = sub_counts.get(label + '|' + a._subgroup, 0) + 1
 
     # Commitments + purchase aggregations — cached 45s (same for all filter combos)
     _agg = _assets_aggregations()
@@ -253,6 +314,7 @@ def list_assets():
         open_order_counts=open_order_counts,
         closed_order_counts=closed_order_counts,
         stock_summary=stock_summary,
+        sub_counts=sub_counts,
     )
 
 
@@ -321,6 +383,7 @@ def new_asset():
             asset_type    = asset_type,
             model         = (form.model.data or '').strip() or None,
             manufacturer  = (form.manufacturer.data or '').strip() or None,
+            subcategory   = (form.subcategory.data or '').strip() or None,
             status        = 'in_storage',
             notes         = (form.notes.data or '').strip() or None,
             price_usd     = float(form.price_usd.data) if form.price_usd.data is not None else None,
@@ -337,6 +400,7 @@ def new_asset():
         log_event(asset, 'created', current_user, notes=f'Asset registered. Status: {asset.status_label}')
         from app.utils.activity import log_activity
         log_activity('asset_created', asset.serial_number, current_user)
+        cache.delete_memoized(_fetch_assets_unfiltered)
         flash(t.get('flash_asset_created', '{sn} registered successfully.').format(sn=asset.serial_number), 'success')
         return redirect(url_for('assets.list_assets'))
 
@@ -384,6 +448,7 @@ def edit(id):
         form.asset_type_id.data = str(asset.asset_type.id) if asset.asset_type else ''
         form.model.data         = asset.model or ''
         form.manufacturer.data  = asset.manufacturer or ''
+        form.subcategory.data   = asset.subcategory or ''
         form.notes.data         = asset.notes or ''
         form.price_usd.data     = asset.price_usd
         form.price_nis.data     = asset.price_nis
@@ -397,6 +462,7 @@ def edit(id):
         asset.asset_type    = AssetType.objects(id=form.asset_type_id.data).first()
         asset.model         = (form.model.data or '').strip() or None
         asset.manufacturer  = (form.manufacturer.data or '').strip() or None
+        asset.subcategory   = (form.subcategory.data or '').strip() or None
         asset.notes         = (form.notes.data or '').strip() or None
         asset.price_usd     = float(form.price_usd.data) if form.price_usd.data is not None else None
         asset.price_nis     = float(form.price_nis.data) if form.price_nis.data is not None else None
@@ -410,6 +476,7 @@ def edit(id):
         except NotUniqueError:
             flash(t.get('flash_asset_duplicate_generic', 'Another asset already uses that Product ID.'), 'danger')
             return redirect(url_for('assets.edit', id=str(asset.id)))
+        cache.delete_memoized(_fetch_assets_unfiltered)
         flash(t.get('flash_asset_updated', 'Asset updated successfully.'), 'success')
         return redirect(url_for('assets.list_assets'))
 
@@ -455,6 +522,7 @@ def delete(id):
 
     AssetEvent.objects(asset=asset).delete()
     asset.delete()
+    cache.delete_memoized(_fetch_assets_unfiltered)
     flash(t.get('flash_retired', '{sn} deleted.').format(sn=sn), 'danger')
     return redirect(url_for('assets.list_assets'))
 
@@ -495,6 +563,20 @@ def reorder_assets():
             Asset.objects(id=oid).update(set__sort_order=idx, set__asset_type=asset_type)
         else:
             Asset.objects(id=oid).update(set__sort_order=idx, unset__asset_type=1)
+
+    # Dropping a row under a different sub-heading saves that sub-group on the row.
+    moved_id = data.get('moved_id')
+    if moved_id is not None and 'subgroup' in data:
+        sub = str(data.get('subgroup') or '').strip()[:60]
+        try:
+            moved = Asset.objects(id=ObjectId(str(moved_id)))
+        except InvalidId:
+            moved = None
+        if moved is not None:
+            if sub:
+                moved.update(set__subcategory=sub)
+            else:
+                moved.update(unset__subcategory=1)
 
     cache.delete_memoized(_fetch_assets_unfiltered)
     return jsonify({'ok': True})

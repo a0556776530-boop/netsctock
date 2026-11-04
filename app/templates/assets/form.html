@@ -48,6 +48,13 @@
               {{ form.manufacturer(class="form-control") }}
             </div>
 
+            <!-- Sub-category -->
+            <div class="col-md-6">
+              {{ form.subcategory.label(class="form-label fw-semibold") }}
+              {{ form.subcategory(class="form-control", placeholder=t.get('subcategory_placeholder', 'Leave empty for automatic')) }}
+              <div class="form-text">{{ t.get('subcategory_help', 'Groups this item under a heading inside its category. Routers are grouped automatically by model.') }}</div>
+            </div>
+
             <!-- Notes -->
             <div class="col-12">
               {{ form.notes.label(class="form-label fw-semibold") }}

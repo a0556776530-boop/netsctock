@@ -257,6 +257,7 @@
       tr.asset-drop-ghost td * { visibility: hidden; }
 
       /* Category header highlighted while a dragged row hovers over its group */
+      tr[data-subgroup-row] td { background: var(--bs-tertiary-bg); border-top: 1px solid var(--bs-border-color); }
       tr[data-group-row].drop-target-active td {
         background: #cfe2ff !important;
         box-shadow: inset 0 0 0 2px #0d6efd;
@@ -357,7 +358,17 @@
               </td>
             </tr>
 
+            {% set ns = namespace(sub=none) %}
             {% for asset in group_assets %}
+            {% if asset._subgroup and asset._subgroup != ns.sub %}
+            {% set ns.sub = asset._subgroup %}
+            <tr data-subgroup-row="{{ asset._subgroup }}" data-group="{{ group_label }}">
+              <td colspan="{{ 13 if current_user.can_edit else 11 }}" class="py-1 px-4">
+                <span class="small fw-semibold text-body-secondary"><i class="bi bi-diagram-3 me-1"></i>{{ asset._subgroup }}</span>
+                <span class="badge bg-secondary bg-opacity-25 text-secondary ms-2" data-subgroup-count>{{ sub_counts.get(group_label ~ '|' ~ asset._subgroup, 0) }}</span>
+              </td>
+            </tr>
+            {% endif %}
             {% set committed   = commitments.get(asset.id|string, 0) %}
             {% set purchased   = in_purchase.get(asset.id|string, 0) %}
             {% set stock       = asset.quantity if asset.quantity is not none else 0 %}
@@ -372,6 +383,7 @@
             {% endif %}
             <tr data-asset-row="1"
                 data-group="{{ group_label }}"
+                data-subgroup="{{ asset._subgroup or '' }}"
                 data-asset-id="{{ asset.id }}"
                 data-q="{{ ((asset.component_id or '') ~ ' ' ~ asset.serial_number ~ ' ' ~ (asset.model or '') ~ ' ' ~ (asset.manufacturer or '') ~ ' ' ~ (asset.barcode or '')) | lower }}"
                 data-status="{{ asset.status }}"
@@ -992,7 +1004,7 @@
   function filterRows() {
     var q    = searchInput ? searchInput.value.trim() : '';
     var ql   = q.toLowerCase();
-    var gCnt = {}, total = 0;
+    var gCnt = {}, sCnt = {}, total = 0;
 
     document.querySelectorAll('tr[data-asset-row]').forEach(function (row) {
       var text = row.getAttribute('data-q') || '';
@@ -1001,7 +1013,19 @@
       var show = matchesText && matchesStatus;
       setVisible(row, show);
       applyHL(row, show ? q : '');
-      if (show) { total++; var g = row.getAttribute('data-group'); gCnt[g] = (gCnt[g] || 0) + 1; }
+      if (show) {
+        total++;
+        var g = row.getAttribute('data-group'); gCnt[g] = (gCnt[g] || 0) + 1;
+        var sg = row.getAttribute('data-subgroup');
+        if (sg) { var sk = g + '|' + sg; sCnt[sk] = (sCnt[sk] || 0) + 1; }
+      }
+    });
+
+    document.querySelectorAll('tr[data-subgroup-row]').forEach(function (row) {
+      var key = row.getAttribute('data-group') + '|' + row.getAttribute('data-subgroup-row'), cnt = sCnt[key] || 0;
+      setVisible(row, cnt > 0);
+      var badge = row.querySelector('[data-subgroup-count]');
+      if (badge) badge.textContent = cnt;
     });
 
     document.querySelectorAll('tr[data-group-row]').forEach(function (row) {
@@ -1365,17 +1389,30 @@
           var newGroup = toBody.getAttribute('data-group');
           var oldIndex = evt.oldIndex;
 
+          // The sub-heading the row now sits under decides its sub-group.
+          var oldSub = item.getAttribute('data-subgroup') || '';
+          var above  = item.previousElementSibling;
+          while (above && !above.hasAttribute('data-subgroup-row')) above = above.previousElementSibling;
+          var newSub = above ? above.getAttribute('data-subgroup-row') : '';
+
           item.setAttribute('data-group', newGroup);
+          item.setAttribute('data-subgroup', newSub);
           updateGroupCount(toBody);
           if (fromBody !== toBody) updateGroupCount(fromBody);
+          filterRows();
 
           var orderedIds = collectIds(toBody);
           if (!orderedIds.length) return;
+          var payload = { group: newGroup, ordered_ids: orderedIds };
+          if (fromBody !== toBody || newSub !== oldSub) {
+            payload.moved_id = item.getAttribute('data-asset-id');
+            payload.subgroup = newSub;
+          }
 
           fetch('{{ url_for("assets.reorder_assets") }}', {
             method:  'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
-            body:    JSON.stringify({ group: newGroup, ordered_ids: orderedIds }),
+            body:    JSON.stringify(payload),
           }).then(function (res) {
             if (!res.ok) throw new Error('save failed');
           }).catch(function () {
@@ -1384,8 +1421,10 @@
             var ref  = rows[oldIndex] || null;
             fromBody.insertBefore(item, ref);
             item.setAttribute('data-group', fromBody.getAttribute('data-group'));
+            item.setAttribute('data-subgroup', oldSub);
             updateGroupCount(fromBody);
             if (toBody !== fromBody) updateGroupCount(toBody);
+            filterRows();
             showErrorToast('שגיאה בשמירת הסדר החדש — הפעולה בוטלה.');
           });
         },
