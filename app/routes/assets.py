@@ -11,7 +11,7 @@ from wtforms.validators import DataRequired, Optional, Length, NumberRange
 from collections import defaultdict
 
 from mongoengine.errors import NotUniqueError
-from app.models.asset import Asset, AssetType, AssetEvent
+from app.models.asset import Asset, AssetType, AssetEvent, SubCategory
 from app.models.purchase import Purchase, ACTIVE_STATUSES
 from app.utils.events import log_event
 from app.utils.translations import localize_form
@@ -123,7 +123,7 @@ class AssetForm(FlaskForm):
     asset_type_id = SelectField('Asset Type', coerce=str, validators=[DataRequired()])
     model         = StringField('Description',     validators=[Optional(), Length(max=150)])
     manufacturer  = StringField('Manufacturer',    validators=[Optional(), Length(max=150)])
-    subcategory   = StringField('Sub-category',    validators=[Optional(), Length(max=60)])
+    subcategory_id = SelectField('Sub-category', coerce=str, validators=[Optional()])
     notes         = TextAreaField('Notes',         validators=[Optional()])
     price_usd     = DecimalField('Price USD ($)',  validators=[Optional(), NumberRange(min=0)], places=0)
     price_nis     = DecimalField('Price NIS (₪)',  validators=[Optional(), NumberRange(min=0)], places=0)
@@ -133,60 +133,85 @@ class AssetForm(FlaskForm):
 
     def populate_choices(self):
         self.asset_type_id.choices = _type_choices()
+        self.subcategory_id.choices = _subcat_choices()
 
 
 # ── Sub-categories inside a category ─────────────────────────────────────────
 
-# A router's family is read from its model number, so every existing and future
-# router lands in the right sub-group with no data changes. An asset's own
-# `subcategory` field (set on its edit form) always wins over the automatic one.
-_OTHER_SUBGROUP = 'אחר'
-_ROUTER_FAMILIES = (                       # (label, test on the upper-cased model number), in display order
-    ('ASR',              lambda m: m.startswith('ASR')),
-    ('ISR',              lambda m: m.startswith('ISR')),
-    ('Cisco 2800/2900',  lambda m: m.startswith('CISCO28') or m.startswith('CISCO29')),
-    ('C1100',            lambda m: m.startswith('C11')),
-    ('Catalyst 8000',    lambda m: m.startswith('C83') or m.startswith('C85')),
-    ('Meraki',           lambda m: re.match(r'(MX|MG)\d', m) is not None),
-    ('MAX / Balance',    lambda m: m.startswith('MAX') or m.startswith('BALANCE')),
-)
-_ROUTER_ORDER = [label for label, _ in _ROUTER_FAMILIES]
+def _oid(raw):
+    from bson import ObjectId
+    raw = str(raw or '').strip()
+    return ObjectId(raw) if raw and ObjectId.is_valid(raw) else None
 
 
-def _subgroup_for(asset, type_name):
-    manual = (getattr(asset, 'subcategory', None) or '').strip()
-    if manual:
-        return manual
-    if type_name == 'Routers':
-        model = (asset.serial_number or '').strip().upper()
-        for label, test in _ROUTER_FAMILIES:
-            if test(model):
-                return label
-        return _OTHER_SUBGROUP
-    return None
+def _norm_sub_name(raw):
+    return re.sub(r'\s+', ' ', raw or '').strip()[:60]
 
 
-def _apply_subgroups(items, type_name):
-    """Tags each asset with `_subgroup` and, if the category uses sub-groups at all,
-    returns the items stably re-ordered so each sub-group is contiguous (the
-    current order, drag-and-drop or column sort, is kept inside each sub-group)."""
+def _subcats_by_type():
+    """{asset_type_id (str): [{'id', 'name'}, ...]} in display order. Read straight
+    from the collection so a sub-category whose category is gone can never raise
+    while being dereferenced."""
+    out = defaultdict(list)
+    for d in SubCategory._get_collection().find({}).sort([('sort_order', 1), ('name', 1)]):
+        out[str(d.get('asset_type_id'))].append({'id': str(d['_id']), 'name': d['name']})
+    return out
+
+
+def _build_sections(items, subs):
+    """Splits one category's items into display sections. A category with no
+    sub-categories gets one heading-less section (name None). Otherwise every
+    sub-category gets a section, empty ones included, in the user's order; items
+    without a (still existing) sub-category go to a trailing section named ''."""
+    if not subs:
+        for a in items:
+            a._subgroup = ''
+        return [{'name': None, 'id': None, 'items': items, 'first': True, 'last': True}]
+    by_name = {s['name']: [] for s in subs}
+    loose = []
     for a in items:
-        a._subgroup = _subgroup_for(a, type_name)
-    if not any(a._subgroup for a in items):
-        return items
-    for a in items:
-        if not a._subgroup:
-            a._subgroup = _OTHER_SUBGROUP
+        name = (getattr(a, 'subcategory', None) or '').strip()
+        if name in by_name:
+            a._subgroup = name
+            by_name[name].append(a)
+        else:
+            a._subgroup = ''
+            loose.append(a)
+    sections = [{'name': s['name'], 'id': s['id'], 'items': by_name[s['name']],
+                 'first': i == 0, 'last': i == len(subs) - 1} for i, s in enumerate(subs)]
+    if loose:
+        sections.append({'name': '', 'id': None, 'items': loose, 'first': False, 'last': True})
+    return sections
 
-    def rank(a):
-        s = a._subgroup
-        if s == _OTHER_SUBGROUP:
-            return (2, 0, '')
-        if s in _ROUTER_ORDER:
-            return (0, _ROUTER_ORDER.index(s), '')
-        return (1, 0, s.lower())
 
-    return sorted(items, key=rank)
+def _subcat_choices():
+    """Dropdown choices: ('', none) then every sub-category as 'Category > Name'."""
+    types = {str(t.id): t.name for t in AssetType.objects.only('name')}
+    rows = []
+    for tid, subs in _subcats_by_type().items():
+        for s in subs:
+            rows.append((s['id'], types.get(tid, '?') + ' › ' + s['name']))
+    rows.sort(key=lambda r: r[1].lower())
+    return [('', '—')] + rows
+
+
+def _subcategory_name(sub_id, asset_type):
+    """The sub-category name to store on an asset, or None if the chosen one
+    doesn't belong to the asset's category."""
+    oid = _oid(sub_id)
+    if oid is None or asset_type is None:
+        return None
+    sc = SubCategory.objects(id=oid, asset_type=asset_type).first()
+    return sc.name if sc else None
+
+
+def _subcategory_id_of(asset):
+    name = (asset.subcategory or '').strip()
+    at = asset.safe_asset_type
+    if not name or at is None:
+        return ''
+    sc = SubCategory.objects(asset_type=at, name=name).first()
+    return str(sc.id) if sc else ''
 
 
 # ── List ─────────────────────────────────────────────────────────────────────
@@ -271,17 +296,20 @@ def list_assets():
     seen = set()
     for cat in CATEGORY_ORDER:
         if cat in by_type:
-            grouped_assets.append((CATEGORY_LABELS.get(cat, cat), _apply_subgroups(by_type[cat], cat)))
+            grouped_assets.append((CATEGORY_LABELS.get(cat, cat), by_type[cat]))
             seen.add(cat)
     for cat, items in by_type.items():
         if cat not in seen:
-            grouped_assets.append((cat, _apply_subgroups(items, cat)))
+            grouped_assets.append((cat, items))
 
-    sub_counts = {}
+    subs_by_type = _subcats_by_type()
+    group_sections, flat_groups = {}, []
     for label, items in grouped_assets:
-        for a in items:
-            if a._subgroup:
-                sub_counts[label + '|' + a._subgroup] = sub_counts.get(label + '|' + a._subgroup, 0) + 1
+        type_id = items[0]._resolved_type_id if items else ''
+        sections = _build_sections(items, subs_by_type.get(type_id, []))
+        group_sections[label] = sections
+        flat_groups.append((label, [a for sec in sections for a in sec['items']]))
+    grouped_assets = flat_groups
 
     # Commitments + purchase aggregations — cached 45s (same for all filter combos)
     _agg = _assets_aggregations()
@@ -314,7 +342,8 @@ def list_assets():
         open_order_counts=open_order_counts,
         closed_order_counts=closed_order_counts,
         stock_summary=stock_summary,
-        sub_counts=sub_counts,
+        group_sections=group_sections,
+        subcat_options=_subcat_choices()[1:] if current_user.can_edit else [],
     )
 
 
@@ -383,7 +412,7 @@ def new_asset():
             asset_type    = asset_type,
             model         = (form.model.data or '').strip() or None,
             manufacturer  = (form.manufacturer.data or '').strip() or None,
-            subcategory   = (form.subcategory.data or '').strip() or None,
+            subcategory   = _subcategory_name(form.subcategory_id.data, asset_type),
             status        = 'in_storage',
             notes         = (form.notes.data or '').strip() or None,
             price_usd     = float(form.price_usd.data) if form.price_usd.data is not None else None,
@@ -448,7 +477,7 @@ def edit(id):
         form.asset_type_id.data = str(asset.asset_type.id) if asset.asset_type else ''
         form.model.data         = asset.model or ''
         form.manufacturer.data  = asset.manufacturer or ''
-        form.subcategory.data   = asset.subcategory or ''
+        form.subcategory_id.data = _subcategory_id_of(asset)
         form.notes.data         = asset.notes or ''
         form.price_usd.data     = asset.price_usd
         form.price_nis.data     = asset.price_nis
@@ -462,7 +491,7 @@ def edit(id):
         asset.asset_type    = AssetType.objects(id=form.asset_type_id.data).first()
         asset.model         = (form.model.data or '').strip() or None
         asset.manufacturer  = (form.manufacturer.data or '').strip() or None
-        asset.subcategory   = (form.subcategory.data or '').strip() or None
+        asset.subcategory   = _subcategory_name(form.subcategory_id.data, asset.asset_type)
         asset.notes         = (form.notes.data or '').strip() or None
         asset.price_usd     = float(form.price_usd.data) if form.price_usd.data is not None else None
         asset.price_nis     = float(form.price_nis.data) if form.price_nis.data is not None else None
@@ -573,7 +602,9 @@ def reorder_assets():
         except InvalidId:
             moved = None
         if moved is not None:
-            if sub:
+            valid = (bool(sub) and asset_type is not None and
+                     SubCategory.objects(asset_type=asset_type, name=sub).first() is not None)
+            if valid:
                 moved.update(set__subcategory=sub)
             else:
                 moved.update(unset__subcategory=1)
@@ -1113,6 +1144,130 @@ def import_qty_commit():
     return jsonify({'ok': True, 'updated': updated, 'errors': errors})
 
 
+# ── Sub-category management ──────────────────────────────────────────────────
+
+def _back_to_list():
+    return redirect(url_for('assets.list_assets'))
+
+
+@assets_bp.route('/subcategories/new', methods=['POST'])
+@login_required
+def new_subcategory():
+    if not current_user.can_edit:
+        abort(403)
+    t = getattr(g, 't', {})
+    name = _norm_sub_name(request.form.get('name'))
+    oid = _oid(request.form.get('category_id'))
+    at = AssetType.objects(id=oid).first() if oid else None
+    if at is None or not name:
+        flash(t.get('flash_subcat_invalid', 'Choose a category and type a name for the sub-category.'), 'danger')
+        return _back_to_list()
+    existing = list(SubCategory.objects(asset_type=at))
+    if any(x.name.lower() == name.lower() for x in existing):
+        flash(t.get('flash_subcat_exists', 'A sub-category named "{name}" already exists in this category.').format(name=name), 'danger')
+        return _back_to_list()
+    SubCategory(asset_type=at, name=name,
+                sort_order=max([x.sort_order or 0 for x in existing], default=-1) + 1).save()
+
+    moved = 0
+    prefix = (request.form.get('prefix') or '').strip()
+    if prefix:
+        # Only items not already in one of this category's sub-categories are pulled in.
+        moved = Asset.objects(asset_type=at, serial_number__istartswith=prefix,
+                              subcategory__nin=[x.name for x in existing]).update(set__subcategory=name)
+    cache.delete_memoized(_fetch_assets_unfiltered)
+    msg = t.get('flash_subcat_created', 'Sub-category "{name}" created.').format(name=name)
+    if prefix:
+        msg += ' ' + t.get('flash_subcat_moved', '{n} items were added to it.').format(n=moved)
+    flash(msg, 'success')
+    return _back_to_list()
+
+
+@assets_bp.route('/subcategories/<id>/rename', methods=['POST'])
+@login_required
+def rename_subcategory(id):
+    if not current_user.can_edit:
+        abort(403)
+    t = getattr(g, 't', {})
+    sc = get_or_404(SubCategory, id)
+    new = _norm_sub_name(request.form.get('name'))
+    old = sc.name
+    if not new:
+        flash(t.get('flash_subcat_invalid', 'Choose a category and type a name for the sub-category.'), 'danger')
+    elif new != old:
+        if SubCategory.objects(asset_type=sc.asset_type, name__iexact=new, id__ne=sc.id).first():
+            flash(t.get('flash_subcat_exists', 'A sub-category named "{name}" already exists in this category.').format(name=new), 'danger')
+        else:
+            Asset.objects(asset_type=sc.asset_type, subcategory=old).update(set__subcategory=new)
+            sc.name = new
+            sc.save()
+            cache.delete_memoized(_fetch_assets_unfiltered)
+            flash(t.get('flash_subcat_renamed', 'Sub-category renamed to "{name}".').format(name=new), 'success')
+    return _back_to_list()
+
+
+@assets_bp.route('/subcategories/<id>/delete', methods=['POST'])
+@login_required
+def delete_subcategory(id):
+    if not current_user.can_edit:
+        abort(403)
+    t = getattr(g, 't', {})
+    sc = get_or_404(SubCategory, id)
+    name = sc.name
+    Asset.objects(asset_type=sc.asset_type, subcategory=name).update(unset__subcategory=1)
+    sc.delete()
+    cache.delete_memoized(_fetch_assets_unfiltered)
+    flash(t.get('flash_subcat_deleted', 'Sub-category "{name}" deleted. Its items stay in the category.').format(name=name), 'warning')
+    return _back_to_list()
+
+
+@assets_bp.route('/subcategories/<id>/move', methods=['POST'])
+@login_required
+def move_subcategory(id):
+    if not current_user.can_edit:
+        abort(403)
+    sc = get_or_404(SubCategory, id)
+    siblings = list(SubCategory.objects(asset_type=sc.asset_type).order_by('sort_order', 'name'))
+    pos = [x.id for x in siblings].index(sc.id)
+    other = pos - 1 if request.form.get('direction') == 'up' else pos + 1
+    if 0 <= other < len(siblings):
+        siblings[pos], siblings[other] = siblings[other], siblings[pos]
+    for i, x in enumerate(siblings):
+        if x.sort_order != i:
+            x.update(set__sort_order=i)
+    return _back_to_list()
+
+
+@assets_bp.route('/bulk-subcategory', methods=['POST'])
+@login_required
+def bulk_subcategory():
+    """Moves every checked asset into one sub-category (or out of any, if none is chosen).
+    Assets from a different category than the sub-category are skipped."""
+    if not current_user.can_edit:
+        abort(403)
+    t = getattr(g, 't', {})
+    ids = [o for o in (_oid(x) for x in request.form.getlist('ids')[:5000]) if o is not None]
+    if not ids:
+        flash(t.get('flash_no_selection', 'No assets selected.'), 'warning')
+        return _back_to_list()
+    sc_oid = _oid(request.form.get('subcategory_id'))
+    if sc_oid is None:
+        n = Asset.objects(id__in=ids).update(unset__subcategory=1)
+        flash(t.get('flash_subcat_cleared', '{n} items removed from their sub-category.').format(n=n), 'success')
+    else:
+        sc = SubCategory.objects(id=sc_oid).first()
+        if sc is None:
+            flash(t.get('flash_subcat_invalid', 'Choose a category and type a name for the sub-category.'), 'danger')
+            return _back_to_list()
+        n = Asset.objects(id__in=ids, asset_type=sc.asset_type).update(set__subcategory=sc.name)
+        msg = t.get('flash_subcat_assigned', '{n} items moved to "{name}".').format(n=n, name=sc.name)
+        if n < len(ids):
+            msg += ' ' + t.get('flash_subcat_skipped', '{k} items from other categories were not moved.').format(k=len(ids) - n)
+        flash(msg, 'success' if n else 'warning')
+    cache.delete_memoized(_fetch_assets_unfiltered)
+    return _back_to_list()
+
+
 # ── Category (AssetType) management ──────────────────────────────────────────
 
 class CategoryForm(FlaskForm):
@@ -1177,6 +1332,7 @@ def delete_category(id):
     if Asset.objects(asset_type=cat).count():
         flash(t.get('flash_category_in_use', 'Cannot delete "{name}" — it is used by existing assets.').format(name=name), 'danger')
     else:
+        SubCategory.objects(asset_type=cat).delete()
         cat.delete()
         _invalidate_type_caches()
         flash(t.get('flash_category_deleted', 'Category "{name}" deleted.').format(name=name), 'warning')

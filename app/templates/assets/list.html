@@ -109,6 +109,9 @@
         <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#newCategoryModal">
           <i class="bi bi-tag me-1"></i>{{ t.new_category_btn }}
         </button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#newSubcategoryModal">
+          <i class="bi bi-diagram-3 me-1"></i>{{ t.get('subcat_new_btn', 'New sub-category') }}
+        </button>
         {% if current_user.can_edit %}
         <a href="{{ url_for('assets.import_qty') }}" class="btn btn-outline-success btn-sm">
           <i class="bi bi-file-earmark-arrow-up me-1"></i>{{ t.btn_import_stock_csv }}
@@ -213,6 +216,15 @@
         <button type="submit" class="btn btn-sm btn-outline-primary">
           <i class="bi bi-file-earmark-excel me-1"></i>{{ t.bulk_export_selected }}
         </button>
+        {% if subcat_options %}
+        <select name="subcategory_id" class="form-select form-select-sm w-auto" id="bulkSubcat">
+          <option value="">{{ t.get('subcat_none_option', 'No sub-category') }}</option>
+          {% for val, label in subcat_options %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+        </select>
+        <button type="submit" formaction="{{ url_for('assets.bulk_subcategory') }}" class="btn btn-sm btn-outline-success" id="bulkAssign">
+          <i class="bi bi-diagram-3 me-1"></i>{{ t.get('subcat_move_btn', 'Move to sub-category') }}
+        </button>
+        {% endif %}
         <button type="button" class="btn btn-sm btn-outline-secondary" id="bulkClear">{{ t.bulk_clear }}</button>
       </div>
     </form>
@@ -358,17 +370,44 @@
               </td>
             </tr>
 
-            {% set ns = namespace(sub=none) %}
-            {% for asset in group_assets %}
-            {% if asset._subgroup and asset._subgroup != ns.sub %}
-            {% set ns.sub = asset._subgroup %}
-            <tr data-subgroup-row="{{ asset._subgroup }}" data-group="{{ group_label }}">
+            {% for sec in group_sections[group_label] %}
+            {% if sec.name is not none %}
+            <tr data-subgroup-row="{{ sec.name }}" data-group="{{ group_label }}"{% if sec.id %} data-subgroup-real="1"{% endif %}>
               <td colspan="{{ 13 if current_user.can_edit else 11 }}" class="py-1 px-4">
-                <span class="small fw-semibold text-body-secondary"><i class="bi bi-diagram-3 me-1"></i>{{ asset._subgroup }}</span>
-                <span class="badge bg-secondary bg-opacity-25 text-secondary ms-2" data-subgroup-count>{{ sub_counts.get(group_label ~ '|' ~ asset._subgroup, 0) }}</span>
+                <span class="small fw-semibold text-body-secondary"><i class="bi bi-diagram-3 me-1"></i>{{ sec.name or t.get('subcat_none_label', 'No sub-category') }}</span>
+                <span class="badge bg-secondary bg-opacity-25 text-secondary ms-2" data-subgroup-count>{{ sec['items'] | length }}</span>
+                {% if sec.id and current_user.can_edit %}
+                <span class="ms-3 d-inline-flex align-items-center gap-1 subcat-tools">
+                  <form method="POST" action="{{ url_for('assets.move_subcategory', id=sec.id) }}" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="direction" value="up">
+                    <button type="submit" class="btn btn-sm btn-link p-0 text-secondary" title="{{ t.get('subcat_title_up', 'Move up') }}" {{ 'disabled' if sec.first }}><i class="bi bi-arrow-up-short"></i></button>
+                  </form>
+                  <form method="POST" action="{{ url_for('assets.move_subcategory', id=sec.id) }}" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="direction" value="down">
+                    <button type="submit" class="btn btn-sm btn-link p-0 text-secondary" title="{{ t.get('subcat_title_down', 'Move down') }}" {{ 'disabled' if sec.last }}><i class="bi bi-arrow-down-short"></i></button>
+                  </form>
+                  <form method="POST" action="{{ url_for('assets.rename_subcategory', id=sec.id) }}" class="d-inline subcat-rename-form"
+                        data-name="{{ sec.name }}" data-prompt="{{ t.get('subcat_rename_prompt', 'New name for the sub-category:') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="name" value="">
+                    <button type="submit" class="btn btn-sm btn-link p-0 text-secondary" title="{{ t.get('subcat_title_rename', 'Rename') }}"><i class="bi bi-pencil"></i></button>
+                  </form>
+                  <form method="POST" action="{{ url_for('assets.delete_subcategory', id=sec.id) }}" class="d-inline"
+                        data-confirm="{{ t.get('subcat_confirm_delete', 'Delete the sub-category "{name}"? Its items stay in the category.').format(name=sec.name) }}"
+                        onsubmit="return confirm(this.dataset.confirm)">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-sm btn-link p-0 text-danger" title="{{ t.get('subcat_title_delete', 'Delete sub-category') }}"><i class="bi bi-trash3"></i></button>
+                  </form>
+                </span>
+                {% endif %}
               </td>
             </tr>
+            {% if sec.id and not sec['items'] %}
+            <tr data-subgroup-empty="1" data-group="{{ group_label }}">
+              <td colspan="{{ 13 if current_user.can_edit else 11 }}" class="text-muted small py-2 px-5">{{ t.get('subcat_empty', 'No items yet. Tick items below and use "Move to sub-category".') }}</td>
+            </tr>
             {% endif %}
+            {% endif %}
+            {% for asset in sec['items'] %}
             {% set committed   = commitments.get(asset.id|string, 0) %}
             {% set purchased   = in_purchase.get(asset.id|string, 0) %}
             {% set stock       = asset.quantity if asset.quantity is not none else 0 %}
@@ -385,7 +424,7 @@
                 data-group="{{ group_label }}"
                 data-subgroup="{{ asset._subgroup or '' }}"
                 data-asset-id="{{ asset.id }}"
-                data-q="{{ ((asset.component_id or '') ~ ' ' ~ asset.serial_number ~ ' ' ~ (asset.model or '') ~ ' ' ~ (asset.manufacturer or '') ~ ' ' ~ (asset.barcode or '')) | lower }}"
+                data-q="{{ ((asset.component_id or '') ~ ' ' ~ asset.serial_number ~ ' ' ~ (asset.model or '') ~ ' ' ~ (asset.manufacturer or '') ~ ' ' ~ (asset.barcode or '') ~ ' ' ~ (asset.subcategory or '')) | lower }}"
                 data-status="{{ asset.status }}"
                 data-type="{{ asset._resolved_type_id }}"
                 style="{{ 'background-color:#fff5f5;' if is_low else '' }}"
@@ -530,6 +569,7 @@
               </td>
             </tr>
             {% endfor %}
+            {% endfor %}
           </tbody>
             {% else %}
           <tbody>
@@ -581,6 +621,48 @@
           <button type="submit" class="btn btn-primary">
             <i class="bi bi-plus-lg me-1"></i>{{ t.create_category_btn }}
           </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- ── New Sub-category Modal ─────────────────────────────────────────── -->
+{% if current_user.can_edit %}
+<div class="modal fade" id="newSubcategoryModal" tabindex="-1" aria-labelledby="newSubcategoryModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="POST" action="{{ url_for('assets.new_subcategory') }}" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-header border-0 pb-0">
+          <h5 class="modal-title fw-bold" id="newSubcategoryModalLabel">
+            <i class="bi bi-diagram-3 text-primary me-2"></i>{{ t.get('subcat_modal_title', 'New sub-category') }}
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body pt-3">
+          <div class="mb-3">
+            <label class="form-label fw-semibold" for="subcatCategory">{{ t.get('subcat_field_category', 'Inside which category?') }} <span class="text-danger">*</span></label>
+            <select name="category_id" id="subcatCategory" class="form-select" required>
+              {% for at in asset_types %}<option value="{{ at.id }}">{{ at.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold" for="subcatName">{{ t.get('subcat_field_name', 'Sub-category name') }} <span class="text-danger">*</span></label>
+            <input type="text" name="name" id="subcatName" class="form-control" maxlength="60" required
+                   placeholder="{{ t.get('subcat_name_ph', 'e.g. ASR') }}">
+          </div>
+          <div class="mb-1">
+            <label class="form-label fw-semibold" for="subcatPrefix">{{ t.get('subcat_field_prefix', 'Add automatically items whose Product ID starts with (optional)') }}</label>
+            <input type="text" name="prefix" id="subcatPrefix" class="form-control" maxlength="40" autocomplete="off"
+                   placeholder="{{ t.get('subcat_prefix_ph', 'e.g. ASR') }}">
+            <div class="form-text">{{ t.get('subcat_prefix_help', 'Saves moving items one by one. Only items not already in a sub-category are added.') }}</div>
+          </div>
+        </div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t.cancel }}</button>
+          <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>{{ t.get('subcat_create_btn', 'Create sub-category') }}</button>
         </div>
       </form>
     </div>
@@ -1017,15 +1099,19 @@
         total++;
         var g = row.getAttribute('data-group'); gCnt[g] = (gCnt[g] || 0) + 1;
         var sg = row.getAttribute('data-subgroup');
-        if (sg) { var sk = g + '|' + sg; sCnt[sk] = (sCnt[sk] || 0) + 1; }
+        var sk = g + '|' + (sg || ''); sCnt[sk] = (sCnt[sk] || 0) + 1;
       }
     });
 
     document.querySelectorAll('tr[data-subgroup-row]').forEach(function (row) {
       var key = row.getAttribute('data-group') + '|' + row.getAttribute('data-subgroup-row'), cnt = sCnt[key] || 0;
-      setVisible(row, cnt > 0);
+      var noFilter = !ql && currentStatusFilter === 'all';
+      var real = row.hasAttribute('data-subgroup-real');
+      setVisible(row, cnt > 0 || (real && noFilter));
       var badge = row.querySelector('[data-subgroup-count]');
       if (badge) badge.textContent = cnt;
+      var ph = row.nextElementSibling;
+      if (ph && ph.hasAttribute('data-subgroup-empty')) setVisible(ph, cnt === 0 && noFilter);
     });
 
     document.querySelectorAll('tr[data-group-row]').forEach(function (row) {
@@ -1134,6 +1220,15 @@
       });
     });
   })();
+
+  // Rename a sub-category: ask for the new name, post it with the form
+  document.querySelectorAll('form.subcat-rename-form').forEach(function (f) {
+    f.addEventListener('submit', function (e) {
+      var n = window.prompt(f.dataset.prompt, f.dataset.name);
+      if (n === null || !n.trim() || n.trim() === f.dataset.name) { e.preventDefault(); return; }
+      f.querySelector('input[name="name"]').value = n.trim();
+    });
+  });
 
   // Press '/' to jump to search from anywhere on the page
   document.addEventListener('keydown', function (e) {

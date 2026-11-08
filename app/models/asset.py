@@ -148,3 +148,19 @@ class AssetEvent(me.Document):
     @property
     def event_icon(self):
         return self.EVENT_ICONS.get(self.event_type, 'bi-circle')
+
+
+class SubCategory(me.Document):
+    """A named group inside a category (e.g. "ASR" inside "Routers"). The
+    category owns the list; an Asset belongs to one by carrying its name in
+    Asset.subcategory (the name is only meaningful together with the asset's
+    category)."""
+    meta = {
+        'collection': 'sub_categories',
+        'indexes': [{'fields': ['asset_type', 'name'], 'unique': True}],
+    }
+
+    asset_type = me.ReferenceField('AssetType', required=True, db_field='asset_type_id')
+    name       = me.StringField(max_length=60, required=True)
+    sort_order = me.IntField(default=0)
+    created_at = me.DateTimeField(default=datetime.utcnow)
