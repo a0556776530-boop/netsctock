@@ -52,7 +52,9 @@
             <div class="col-md-6">
               {{ form.subcategory_id.label(class="form-label fw-semibold") }}
               {{ form.subcategory_id(class="form-select") }}
-              <div class="form-text">{{ t.get('subcategory_help', 'Create sub-categories from the inventory page. Pick one that belongs to the category above.') }}</div>
+              <div class="form-text" id="subcategoryHelp"
+                   data-help="{{ t.get('subcategory_help', 'Optional. Pick a sub-category of the category above.') }}"
+                   data-none="{{ t.get('subcategory_none', 'This category has no sub-categories yet. Create one from the inventory page.') }}">{{ t.get('subcategory_help', 'Optional. Pick a sub-category of the category above.') }}</div>
             </div>
 
             <!-- Notes -->
@@ -292,5 +294,32 @@
     this.style.display = 'none';
   });
 
+
+// Show only the sub-categories of the category being chosen (the field stays optional)
+(function () {
+  var typeSel = document.getElementById('asset_type_id');
+  var subSel = document.getElementById('subcategory_id');
+  var help = document.getElementById('subcategoryHelp');
+  if (!typeSel || !subSel) return;
+  var all = Array.prototype.map.call(subSel.options, function (o) {
+    return { value: o.value, text: o.textContent, type: o.getAttribute('data-type') || '' };
+  });
+  function rebuild() {
+    var type = typeSel.value, keep = subSel.value;
+    subSel.textContent = '';
+    all.forEach(function (o) {
+      if (o.value && o.type !== type) return;
+      var opt = document.createElement('option');
+      opt.value = o.value;
+      opt.textContent = o.value ? o.text.split(' \u203a ').slice(1).join(' \u203a ') : o.text;
+      subSel.appendChild(opt);
+    });
+    subSel.value = keep;
+    if (subSel.value !== keep) subSel.value = '';
+    if (help) help.textContent = subSel.options.length > 1 ? help.dataset.help : help.dataset.none;
+  }
+  typeSel.addEventListener('change', rebuild);
+  rebuild();
+})();
 </script>
 {% endblock %}

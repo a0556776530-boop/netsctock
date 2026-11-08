@@ -133,7 +133,7 @@ class AssetForm(FlaskForm):
 
     def populate_choices(self):
         self.asset_type_id.choices = _type_choices()
-        self.subcategory_id.choices = _subcat_choices()
+        self.subcategory_id.choices = _subcat_choices(with_type=True)
 
 
 # ── Sub-categories inside a category ─────────────────────────────────────────
@@ -184,15 +184,20 @@ def _build_sections(items, subs):
     return sections
 
 
-def _subcat_choices():
-    """Dropdown choices: ('', none) then every sub-category as 'Category > Name'."""
+def _subcat_choices(with_type=False):
+    """Dropdown choices: ('', none) then every sub-category as 'Category > Name'.
+    with_type adds each option's category id (data-type), so the item form can
+    show only the sub-categories of the category being chosen."""
+    arrow = ' ' + chr(0x203a) + ' '
     types = {str(t.id): t.name for t in AssetType.objects.only('name')}
     rows = []
     for tid, subs in _subcats_by_type().items():
         for s in subs:
-            rows.append((s['id'], types.get(tid, '?') + ' › ' + s['name']))
+            label = types.get(tid, '?') + arrow + s['name']
+            rows.append((s['id'], label, {'data-type': tid}) if with_type else (s['id'], label))
     rows.sort(key=lambda r: r[1].lower())
-    return [('', '—')] + rows
+    dash = chr(0x2014)
+    return [('', dash, {})] + rows if with_type else [('', dash)] + rows
 
 
 def _subcategory_name(sub_id, asset_type):
