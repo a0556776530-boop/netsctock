@@ -326,7 +326,11 @@
       .addit-search input:focus { background: #fff; border-color: #6c9cff; box-shadow: 0 0 0 .22rem rgba(43, 95, 217, .12); }
       .addit-controls { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: .65rem; font-size: .86rem; }
       .addit-all { display: flex; align-items: center; gap: .55rem; margin: 0; font-weight: 600; color: #2b3a4d; cursor: pointer; }
+      .addit-switches { display: flex; flex-direction: column; gap: .25rem; align-items: flex-start; }
       .addit-switch { margin: 0; color: #6b7685; }
+      .addit-row .tag.tag-cat { background: #fff1d6; color: #8a5a00; }
+      .addit-note { margin-top: .7rem; background: #fff7e6; color: #8a5a00; border-radius: 10px; padding: .55rem .85rem; font-size: .84rem; }
+      .addit-controls { align-items: flex-start; }
       .addit-list { border: 1px solid #e6ebf2; border-radius: 14px; max-height: 340px; overflow: auto; background: #fff; }
       .addit-row {
         display: flex; align-items: center; gap: .8rem; padding: .72rem 1rem; margin: 0;
@@ -761,7 +765,11 @@
      data-title-tpl="{{ t.get('subcat_add_title', 'Add items to "{name}"') }}"
      data-sub-tpl="{{ t.get('subcat_add_sub', '{category} · {n} items available') }}"
      data-submit-tpl="{{ t.get('subcat_add_submit', 'Add {n} items') }}"
-     data-current-tpl="{{ t.get('subcat_add_current', 'now in {name}') }}">
+     data-submit-one-tpl="{{ t.get('subcat_add_submit_one', 'Add 1 item') }}"
+     data-sub-one-tpl="{{ t.get('subcat_add_sub_one', '{category} · 1 item available') }}"
+     data-current-tpl="{{ t.get('subcat_add_current', 'now in {name}') }}"
+     data-in-cat-tpl="{{ t.get('subcat_add_in_cat', 'in {name}') }}"
+     data-note-tpl="{{ t.get('subcat_add_cat_note', 'Items from other categories will also move to "{category}".') }}">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
       <form method="POST" action="{{ url_for('assets.bulk_subcategory') }}" id="addItemsForm">
@@ -784,15 +792,22 @@
           <div class="addit-controls">
             <label class="addit-all">
               <input type="checkbox" class="form-check-input m-0" id="addItemsAll">
-              <span>{{ t.get('subcat_add_all', 'Select everything shown') }}</span>
+              <span>{{ t.get('subcat_add_all', 'Select all shown') }}</span>
             </label>
-            <label class="form-check form-switch addit-switch">
-              <input type="checkbox" class="form-check-input" role="switch" id="addItemsOther">
-              <span class="form-check-label">{{ t.get('subcat_add_other', 'Also show items from other sub-categories') }}</span>
-            </label>
+            <div class="addit-switches">
+              <label class="form-check form-switch addit-switch">
+                <input type="checkbox" class="form-check-input" role="switch" id="addItemsOther">
+                <span class="form-check-label">{{ t.get('subcat_add_other', 'Include other sub-categories') }}</span>
+              </label>
+              <label class="form-check form-switch addit-switch">
+                <input type="checkbox" class="form-check-input" role="switch" id="addItemsOtherCat">
+                <span class="form-check-label">{{ t.get('subcat_add_other_cat', 'Include other categories') }}</span>
+              </label>
+            </div>
           </div>
           <div id="addItemsList" class="addit-list"></div>
           <div id="addItemsEmpty" class="addit-empty d-none"><i class="bi bi-search"></i>{{ t.get('subcat_add_none', 'No items to add.') }}</div>
+          <div id="addItemsNote" class="addit-note d-none"><i class="bi bi-info-circle me-1"></i><span></span></div>
         </div>
         <div class="addit-foot">
           <button type="button" class="btn btn-cancel" data-bs-dismiss="modal">{{ t.cancel }}</button>
@@ -1371,14 +1386,16 @@
     var form = document.getElementById('addItemsForm');
     var listEl = document.getElementById('addItemsList');
     var emptyEl = document.getElementById('addItemsEmpty');
+    var noteEl = document.getElementById('addItemsNote');
     var searchEl = document.getElementById('addItemsSearch');
     var otherEl = document.getElementById('addItemsOther');
+    var otherCatEl = document.getElementById('addItemsOtherCat');
     var allEl = document.getElementById('addItemsAll');
     var submitEl = document.getElementById('addItemsSubmit');
     var subIdEl = document.getElementById('addItemsSubId');
     var titleEl = document.getElementById('addItemsTitle');
     var subEl = document.getElementById('addItemsSub');
-    var candidates = [], picked = new Set();
+    var candidates = [], picked = new Set(), targetGroup = '';
 
     function fill(tpl, vars) {
       return tpl.replace(/\{(\w+)\}/g, function (m, k) { return vars[k] !== undefined ? vars[k] : m; });
@@ -1387,8 +1404,14 @@
     function shown() {
       var q = searchEl.value.trim().toLowerCase();
       return candidates.filter(function (c) {
-        return (otherEl.checked || !c.sub) && (!q || c.serial.toLowerCase().indexOf(q) !== -1);
+        if (c.same) { if (c.sub && !otherEl.checked) return false; }
+        else if (!otherCatEl.checked) return false;
+        return !q || c.serial.toLowerCase().indexOf(q) !== -1;
       });
+    }
+
+    function pickedFromOtherCategory() {
+      return candidates.some(function (c) { return !c.same && picked.has(c.id); });
     }
 
     function refreshButton() {
@@ -1397,10 +1420,18 @@
       var ic = document.createElement('i');
       ic.className = 'bi bi-plus-lg me-2';
       submitEl.appendChild(ic);
-      submitEl.appendChild(document.createTextNode(fill(modalEl.dataset.submitTpl, { n: n })));
+      submitEl.appendChild(document.createTextNode(n === 1 ? modalEl.dataset.submitOneTpl : fill(modalEl.dataset.submitTpl, { n: n })));
       submitEl.disabled = n === 0;
       var vis = shown();
       allEl.checked = vis.length > 0 && vis.every(function (c) { return picked.has(c.id); });
+      var cross = pickedFromOtherCategory();
+      noteEl.classList.toggle('d-none', !cross);
+      if (cross) noteEl.querySelector('span').textContent = fill(modalEl.dataset.noteTpl, { category: targetGroup });
+    }
+
+    function tagText(c) {
+      if (c.same) return fill(modalEl.dataset.currentTpl, { name: c.sub });
+      return fill(modalEl.dataset.inCatTpl, { name: c.group + (c.sub ? ' › ' + c.sub : '') });
     }
 
     function render() {
@@ -1425,10 +1456,10 @@
         name.textContent = c.serial;
         label.appendChild(cb);
         label.appendChild(name);
-        if (c.sub) {
+        if (c.sub || !c.same) {
           var tag = document.createElement('span');
-          tag.className = 'tag';
-          tag.textContent = fill(modalEl.dataset.currentTpl, { name: c.sub });
+          tag.className = 'tag' + (c.same ? '' : ' tag-cat');
+          tag.textContent = tagText(c);
           label.appendChild(tag);
         }
         listEl.appendChild(label);
@@ -1439,37 +1470,40 @@
     document.addEventListener('click', function (e) {
       var btn = e.target.closest('.subcat-add');
       if (!btn) return;
-      var group = btn.dataset.group, name = btn.dataset.subcatName;
+      targetGroup = btn.dataset.group;
+      var name = btn.dataset.subcatName;
       candidates = [];
       picked = new Set();
       document.querySelectorAll('tbody.asset-group-body').forEach(function (tb) {
-        if (tb.getAttribute('data-group') !== group) return;
+        var grp = tb.getAttribute('data-group');
         tb.querySelectorAll('tr[data-asset-row]').forEach(function (r) {
           var sub = r.getAttribute('data-subgroup') || '';
-          if (sub !== name) candidates.push({ id: r.getAttribute('data-asset-id'), serial: r.getAttribute('data-serial') || '', sub: sub });
+          var same = grp === targetGroup;
+          if (same && sub === name) return;
+          candidates.push({ id: r.getAttribute('data-asset-id'), serial: r.getAttribute('data-serial') || '', sub: sub, group: grp, same: same });
         });
       });
       subIdEl.value = btn.dataset.subcatId;
       titleEl.textContent = fill(modalEl.dataset.titleTpl, { name: name });
-      subEl.textContent = fill(modalEl.dataset.subTpl, {
-        category: group,
-        n: candidates.filter(function (c) { return !c.sub; }).length
-      });
+      var available = candidates.filter(function (c) { return c.same && !c.sub; }).length;
+      subEl.textContent = fill(available === 1 ? modalEl.dataset.subOneTpl : modalEl.dataset.subTpl, { category: targetGroup, n: available });
       searchEl.value = '';
       otherEl.checked = false;
+      otherCatEl.checked = false;
       render();
       bootstrap.Modal.getOrCreateInstance(modalEl).show();
     });
 
     searchEl.addEventListener('input', render);
     otherEl.addEventListener('change', render);
+    otherCatEl.addEventListener('change', render);
     allEl.addEventListener('change', function () {
       shown().forEach(function (c) { if (allEl.checked) picked.add(c.id); else picked.delete(c.id); });
       render();
     });
     modalEl.addEventListener('shown.bs.modal', function () { searchEl.focus(); });
     form.addEventListener('submit', function () {
-      form.querySelectorAll('input[name="ids"]').forEach(function (el) { el.remove(); });
+      form.querySelectorAll('input[name="ids"], input[name="move_category"]').forEach(function (el) { el.remove(); });
       picked.forEach(function (id) {
         var input = document.createElement('input');
         input.type = 'hidden';
@@ -1477,6 +1511,13 @@
         input.value = id;
         form.appendChild(input);
       });
+      if (pickedFromOtherCategory()) {
+        var flag = document.createElement('input');
+        flag.type = 'hidden';
+        flag.name = 'move_category';
+        flag.value = '1';
+        form.appendChild(flag);
+      }
     });
   })();
 

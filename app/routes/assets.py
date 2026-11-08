@@ -1260,10 +1260,18 @@ def bulk_subcategory():
             flash(t.get('flash_subcat_invalid', 'Choose a category and type a name for the sub-category.'), 'danger')
             return _back_to_list()
         n = Asset.objects(id__in=ids, asset_type=sc.asset_type).update(set__subcategory=sc.name)
-        msg = t.get('flash_subcat_assigned', '{n} items moved to "{name}".').format(n=n, name=sc.name)
-        if n < len(ids):
-            msg += ' ' + t.get('flash_subcat_skipped', '{k} items from other categories were not moved.').format(k=len(ids) - n)
-        flash(msg, 'success' if n else 'warning')
+        recat = 0
+        if request.form.get('move_category') == '1':
+            # Explicitly allowed by the picker: items from other categories change category too.
+            recat = Asset.objects(id__in=ids, asset_type__ne=sc.asset_type).update(
+                set__asset_type=sc.asset_type, set__subcategory=sc.name)
+        total = n + recat
+        msg = t.get('flash_subcat_assigned', '{n} items moved to "{name}".').format(n=total, name=sc.name)
+        if recat:
+            msg += ' ' + t.get('flash_subcat_recat', '{c} of them changed category.').format(c=recat)
+        if total < len(ids):
+            msg += ' ' + t.get('flash_subcat_skipped', '{k} items from other categories were not moved.').format(k=len(ids) - total)
+        flash(msg, 'success' if total else 'warning')
     cache.delete_memoized(_fetch_assets_unfiltered)
     return _back_to_list()
 
