@@ -377,6 +377,10 @@
                 <span class="small fw-semibold text-body-secondary"><i class="bi bi-diagram-3 me-1"></i>{{ sec.name or t.get('subcat_none_label', 'No sub-category') }}</span>
                 <span class="badge bg-secondary bg-opacity-25 text-secondary ms-2" data-subgroup-count>{{ sec['items'] | length }}</span>
                 {% if sec.id and current_user.can_edit %}
+                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 ms-3 subcat-add"
+                        data-subcat-id="{{ sec.id }}" data-subcat-name="{{ sec.name }}" data-group="{{ group_label }}">
+                  <i class="bi bi-plus-lg me-1"></i>{{ t.get('subcat_add_btn', 'Add items') }}
+                </button>
                 <span class="ms-3 d-inline-flex align-items-center gap-1 subcat-tools">
                   <form method="POST" action="{{ url_for('assets.move_subcategory', id=sec.id) }}" class="d-inline">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="direction" value="up">
@@ -423,6 +427,7 @@
             <tr data-asset-row="1"
                 data-group="{{ group_label }}"
                 data-subgroup="{{ asset._subgroup or '' }}"
+                data-serial="{{ asset.serial_number }}"
                 data-asset-id="{{ asset.id }}"
                 data-q="{{ ((asset.component_id or '') ~ ' ' ~ asset.serial_number ~ ' ' ~ (asset.model or '') ~ ' ' ~ (asset.manufacturer or '') ~ ' ' ~ (asset.barcode or '') ~ ' ' ~ (asset.subcategory or '')) | lower }}"
                 data-status="{{ asset.status }}"
@@ -663,6 +668,47 @@
         <div class="modal-footer border-0 pt-0">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t.cancel }}</button>
           <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>{{ t.get('subcat_create_btn', 'Create sub-category') }}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- ── Add-items picker ───────────────────────────────────────────────── -->
+{% if current_user.can_edit %}
+<div class="modal fade" id="addItemsModal" tabindex="-1" aria-labelledby="addItemsTitle" aria-hidden="true"
+     data-title-tpl="{{ t.get('subcat_add_title', 'Add items to "{name}"') }}"
+     data-submit-tpl="{{ t.get('subcat_add_submit', 'Add {n} items') }}"
+     data-current-tpl="{{ t.get('subcat_add_current', 'now in {name}') }}">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <form method="POST" action="{{ url_for('assets.bulk_subcategory') }}" id="addItemsForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="subcategory_id" id="addItemsSubId" value="">
+        <div class="modal-header border-0 pb-0">
+          <h5 class="modal-title fw-bold" id="addItemsTitle"></h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body pt-3">
+          <input type="search" id="addItemsSearch" class="form-control mb-2" autocomplete="off"
+                 placeholder="{{ t.get('subcat_add_search', 'Type to find items, e.g. ASR') }}">
+          <div class="d-flex justify-content-between align-items-center small mb-2">
+            <label class="form-check mb-0">
+              <input type="checkbox" class="form-check-input" id="addItemsAll">
+              <span class="form-check-label fw-semibold">{{ t.get('subcat_add_all', 'Select everything shown') }}</span>
+            </label>
+            <label class="form-check mb-0 text-muted">
+              <input type="checkbox" class="form-check-input" id="addItemsOther">
+              <span class="form-check-label">{{ t.get('subcat_add_other', 'Also show items from other sub-categories') }}</span>
+            </label>
+          </div>
+          <div id="addItemsList" class="list-group" style="max-height:340px; overflow:auto;"></div>
+          <div id="addItemsEmpty" class="text-center text-muted py-4 d-none">{{ t.get('subcat_add_none', 'No items to add.') }}</div>
+        </div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t.cancel }}</button>
+          <button type="submit" class="btn btn-primary" id="addItemsSubmit" disabled></button>
         </div>
       </form>
     </div>
@@ -1229,6 +1275,111 @@
       f.querySelector('input[name="name"]').value = n.trim();
     });
   });
+
+  // Add-items picker: open from a sub-category heading, search, tick, add
+  (function () {
+    var modalEl = document.getElementById('addItemsModal');
+    if (!modalEl) return;
+    var form = document.getElementById('addItemsForm');
+    var listEl = document.getElementById('addItemsList');
+    var emptyEl = document.getElementById('addItemsEmpty');
+    var searchEl = document.getElementById('addItemsSearch');
+    var otherEl = document.getElementById('addItemsOther');
+    var allEl = document.getElementById('addItemsAll');
+    var submitEl = document.getElementById('addItemsSubmit');
+    var subIdEl = document.getElementById('addItemsSubId');
+    var titleEl = document.getElementById('addItemsTitle');
+    var candidates = [], picked = new Set();
+
+    function fill(tpl, vars) {
+      return tpl.replace(/\{(\w+)\}/g, function (m, k) { return vars[k] !== undefined ? vars[k] : m; });
+    }
+
+    function shown() {
+      var q = searchEl.value.trim().toLowerCase();
+      return candidates.filter(function (c) {
+        return (otherEl.checked || !c.sub) && (!q || c.serial.toLowerCase().indexOf(q) !== -1);
+      });
+    }
+
+    function refreshButton() {
+      var n = picked.size;
+      submitEl.textContent = fill(modalEl.dataset.submitTpl, { n: n });
+      submitEl.disabled = n === 0;
+      var vis = shown();
+      allEl.checked = vis.length > 0 && vis.every(function (c) { return picked.has(c.id); });
+    }
+
+    function render() {
+      var vis = shown();
+      listEl.textContent = '';
+      emptyEl.classList.toggle('d-none', vis.length > 0);
+      vis.forEach(function (c) {
+        var label = document.createElement('label');
+        label.className = 'list-group-item list-group-item-action d-flex align-items-center gap-2 py-2';
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'form-check-input m-0';
+        cb.checked = picked.has(c.id);
+        cb.addEventListener('change', function () {
+          if (cb.checked) picked.add(c.id); else picked.delete(c.id);
+          refreshButton();
+        });
+        var name = document.createElement('span');
+        name.className = 'font-monospace small fw-semibold';
+        name.textContent = c.serial;
+        label.appendChild(cb);
+        label.appendChild(name);
+        if (c.sub) {
+          var tag = document.createElement('span');
+          tag.className = 'badge bg-secondary bg-opacity-25 text-secondary ms-auto';
+          tag.textContent = fill(modalEl.dataset.currentTpl, { name: c.sub });
+          label.appendChild(tag);
+        }
+        listEl.appendChild(label);
+      });
+      refreshButton();
+    }
+
+    document.addEventListener('click', function (e) {
+      var btn = e.target.closest('.subcat-add');
+      if (!btn) return;
+      var group = btn.dataset.group, name = btn.dataset.subcatName;
+      candidates = [];
+      picked = new Set();
+      document.querySelectorAll('tbody.asset-group-body').forEach(function (tb) {
+        if (tb.getAttribute('data-group') !== group) return;
+        tb.querySelectorAll('tr[data-asset-row]').forEach(function (r) {
+          var sub = r.getAttribute('data-subgroup') || '';
+          if (sub !== name) candidates.push({ id: r.getAttribute('data-asset-id'), serial: r.getAttribute('data-serial') || '', sub: sub });
+        });
+      });
+      subIdEl.value = btn.dataset.subcatId;
+      titleEl.textContent = fill(modalEl.dataset.titleTpl, { name: name });
+      searchEl.value = '';
+      otherEl.checked = false;
+      render();
+      bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    });
+
+    searchEl.addEventListener('input', render);
+    otherEl.addEventListener('change', render);
+    allEl.addEventListener('change', function () {
+      shown().forEach(function (c) { if (allEl.checked) picked.add(c.id); else picked.delete(c.id); });
+      render();
+    });
+    modalEl.addEventListener('shown.bs.modal', function () { searchEl.focus(); });
+    form.addEventListener('submit', function () {
+      form.querySelectorAll('input[name="ids"]').forEach(function (el) { el.remove(); });
+      picked.forEach(function (id) {
+        var input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'ids';
+        input.value = id;
+        form.appendChild(input);
+      });
+    });
+  })();
 
   // Press '/' to jump to search from anywhere on the page
   document.addEventListener('keydown', function (e) {
