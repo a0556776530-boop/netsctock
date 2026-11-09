@@ -241,6 +241,14 @@
       .cat-tab.zero:not(.active) { opacity:.5; }
     </style>
     <div class="cat-tabs" id="catTabs" role="tablist"></div>
+    <style>
+      .sub-tabs { display:none; flex-wrap:wrap; gap:6px; margin:.1rem 0 .5rem; padding:.35rem .5rem; background:#eefaf3; border:1px solid #cfe9d9; border-radius:.5rem; }
+      .sub-tab { border:1px solid #9fd3b4; background:#fff; color:#146c43; padding:.2rem .75rem; font-size:.8rem; border-radius:999px; cursor:pointer; white-space:nowrap; }
+      .sub-tab:hover { background:#e2f4ea; }
+      .sub-tab.active { background:#198754; border-color:#198754; color:#fff; font-weight:600; }
+      .sub-tab .n { font-size:.7rem; opacity:.75; margin-inline-start:.3rem; }
+    </style>
+    <div class="sub-tabs" id="subTabs"></div>
 
     </div><!-- /assetsStickyTop -->
 
@@ -1192,7 +1200,8 @@
   var assetCountEl = document.getElementById('assetCount');
   var searchForm   = searchInput ? searchInput.closest('form') : null;
   var currentStatusFilter = 'all';
-  var currentGroup = '';
+  var currentGroup = '', currentSub = null, subCounts = {};
+  var subTabsEl = document.getElementById('subTabs');
   try { currentGroup = localStorage.getItem('assetsCatTab') || ''; } catch (_) {}
   var catTabsEl = document.getElementById('catTabs');
   var tabCounts = {};
@@ -1209,12 +1218,37 @@
       var n = document.createElement('span'); n.className = 'n';
       b.appendChild(s); b.appendChild(n);
       b.addEventListener('click', function () {
-        currentGroup = lbl;
+        currentGroup = lbl; currentSub = null;
         try { localStorage.setItem('assetsCatTab', lbl); } catch (_) {}
         filterRows();
       });
       catTabsEl.appendChild(b);
     });
+  }
+  function paintSubs() {
+    if (!subTabsEl) return;
+    var names = [];
+    if (currentGroup) {
+      document.querySelectorAll('tr[data-subgroup-row][data-subgroup-real]').forEach(function (r) {
+        if (r.getAttribute('data-group') === currentGroup) names.push(r.getAttribute('data-subgroup-row'));
+      });
+    }
+    if (!names.length) { subTabsEl.style.display = 'none'; subTabsEl.textContent = ''; currentSub = null; return; }
+    if (currentSub !== null && currentSub !== '' && names.indexOf(currentSub) === -1) currentSub = null;
+    var items = [[null, {{ (t.get('filter_all') or 'All')|tojson }}]].concat(names.map(function (n) { return [n, n]; }));
+    if (subCounts[''] ) items.push(['', {{ (t.get('subcat_none_option') or 'No sub-category')|tojson }}]);
+    subTabsEl.textContent = '';
+    items.forEach(function (it) {
+      var b = document.createElement('button'); b.type = 'button';
+      b.className = 'sub-tab' + (it[0] === currentSub ? ' active' : '');
+      b.setAttribute('data-sub', it[0] === null ? '*' : it[0]);
+      var c = it[0] === null ? Object.keys(subCounts).reduce(function (a, k) { return a + subCounts[k]; }, 0) : (subCounts[it[0]] || 0);
+      b.appendChild(document.createTextNode(it[1]));
+      var n = document.createElement('span'); n.className = 'n'; n.textContent = c; b.appendChild(n);
+      b.addEventListener('click', function () { currentSub = it[0]; filterRows(); });
+      subTabsEl.appendChild(b);
+    });
+    subTabsEl.style.display = 'flex';
   }
   function paintTabs() {
     if (!catTabsEl) return;
@@ -1283,7 +1317,7 @@
     var q    = searchInput ? searchInput.value.trim() : '';
     var ql   = q.toLowerCase();
     var gCnt = {}, sCnt = {}, total = 0;
-    tabCounts = {};
+    tabCounts = {}; subCounts = {};
 
     document.querySelectorAll('tr[data-asset-row]').forEach(function (row) {
       var text = row.getAttribute('data-q') || '';
@@ -1292,7 +1326,9 @@
       var rg = row.getAttribute('data-group');
       var passBase = matchesText && matchesStatus;
       if (passBase) tabCounts[rg] = (tabCounts[rg] || 0) + 1;
-      var show = passBase && (!currentGroup || rg === currentGroup);
+      var sgv = row.getAttribute('data-subgroup') || '';
+      if (passBase && rg === currentGroup) subCounts[sgv] = (subCounts[sgv] || 0) + 1;
+      var show = passBase && (!currentGroup || rg === currentGroup) && (currentSub === null || rg !== currentGroup || sgv === currentSub);
       setVisible(row, show);
       applyHL(row, show ? q : '');
       if (show) {
@@ -1307,7 +1343,7 @@
       var key = row.getAttribute('data-group') + '|' + row.getAttribute('data-subgroup-row'), cnt = sCnt[key] || 0;
       var noFilter = !ql && currentStatusFilter === 'all';
       var real = row.hasAttribute('data-subgroup-real');
-      var inTab = !currentGroup || row.getAttribute('data-group') === currentGroup;
+      var inTab = (!currentGroup || row.getAttribute('data-group') === currentGroup) && (currentSub === null || row.getAttribute('data-group') !== currentGroup || row.getAttribute('data-subgroup-row') === currentSub);
       setVisible(row, inTab && (cnt > 0 || (real && noFilter)));
       var badge = row.querySelector('[data-subgroup-count]');
       if (badge) badge.textContent = cnt;
@@ -1323,6 +1359,7 @@
     });
 
     paintTabs();
+    paintSubs();
     if (assetCountEl) assetCountEl.textContent = total;
     if (noResultsRow) {
       var anyRows = !!document.querySelector('tr[data-asset-row]');
