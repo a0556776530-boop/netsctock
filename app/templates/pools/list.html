@@ -75,6 +75,13 @@
               <i class="bi bi-pencil"></i>
             </a>
             {% endif %}
+            {% if current_user.is_admin %}
+            <form method="POST" action="{{ url_for('pools.delete_pool', id=pool.id) }}" class="d-inline"
+                  onsubmit="return confirm('{{ t.pool_confirm_delete }}')">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger" title="{{ t.pool_btn_delete }}"><i class="bi bi-trash"></i></button>
+            </form>
+            {% endif %}
           </td>
         </tr>
         {% endfor %}

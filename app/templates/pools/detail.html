@@ -178,7 +178,7 @@
 </div>
 
 {# ── Delete (admin only) ── #}
-{% if current_user.is_admin and pool.transactions | length == 0 %}
+{% if current_user.is_admin %}
 <div class="mt-4 text-end">
   <form method="POST" action="{{ url_for('pools.delete_pool', id=pool.id) }}"
         onsubmit="return confirm('{{ t.pool_confirm_delete }}')">

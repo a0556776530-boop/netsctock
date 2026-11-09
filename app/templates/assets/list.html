@@ -226,6 +226,12 @@
           <i class="bi bi-diagram-3 me-1"></i>{{ t.get('subcat_move_btn', 'Move to sub-category') }}
         </button>
         {% endif %}
+        {% if current_user.is_admin %}
+        <button type="submit" formaction="{{ url_for('assets.bulk_delete') }}" class="btn btn-sm btn-outline-danger" id="bulkDelete"
+                data-confirm="{{ t.get('bulk_confirm_delete', 'Delete {n} selected items?') }}">
+          <i class="bi bi-trash me-1"></i>{{ t.get('bulk_delete', 'Delete selected') }}
+        </button>
+        {% endif %}
         <button type="button" class="btn btn-sm btn-outline-secondary" id="bulkClear">{{ t.bulk_clear }}</button>
       </div>
     </form>
@@ -1452,6 +1458,13 @@
       selectAll.addEventListener('change', function () {
         visibleChecks().forEach(function (cb) { cb.checked = selectAll.checked; });
         refresh();
+      });
+    }
+    var bulkDelete = document.getElementById('bulkDelete');
+    if (bulkDelete) {
+      bulkDelete.addEventListener('click', function (e) {
+        var n = document.querySelectorAll('.asset-check:checked').length;
+        if (!n || !window.confirm(bulkDelete.getAttribute('data-confirm').replace('{n}', n))) e.preventDefault();
       });
     }
     if (bulkClear) {

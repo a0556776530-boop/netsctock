@@ -123,12 +123,8 @@ def delete_pool(id):
     if not current_user.is_admin:
         abort(403)
     pool = get_or_404(Pool, id)
-    if pool.transactions:
-        flash(
-            f'לא ניתן למחוק את הפול — יש לו {len(pool.transactions)} עסקאות מקושרות. בטל אותן תחילה.',
-            'danger'
-        )
-        return redirect(url_for('pools.detail', id=id))
+    from app.models.estimate import Estimate
+    Estimate._get_collection().update_many({'pool': pool.id}, {'$set': {'pool': None}})
     pool.delete()
     flash('פול נמחק.', 'success')
     return redirect(url_for('pools.list_pools'))

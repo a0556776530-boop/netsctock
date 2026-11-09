@@ -518,6 +518,28 @@ def edit(id):
                            title=t.get('form_title_edit_asset', 'Edit Asset'))
 
 
+def _detach_asset_everywhere(asset_oid):
+    """Remove an item from every purchase order and allocation/estimate that lists it,
+    so it can always be deleted. Stored estimate totals are scaled down to match."""
+    from app.models.estimate import Estimate
+    from app.models.purchase import Purchase
+    Purchase._get_collection().update_many({'items.asset': asset_oid},
+                                           {'$pull': {'items': {'asset': asset_oid}}})
+    col = Estimate._get_collection()
+    for d in col.find({'items.asset': asset_oid}, {'items': 1, 'total_usd': 1, 'total_nis': 1}):
+        removed = sum((i.get('unit_price_usd') or 0) * (i.get('quantity') or 0)
+                      for i in d.get('items', []) if i.get('asset') == asset_oid)
+        upd = {}
+        old_usd = d.get('total_usd')
+        if old_usd:
+            new_usd = max(0.0, old_usd - removed)
+            upd['total_usd'] = new_usd
+            if d.get('total_nis') is not None:
+                upd['total_nis'] = round(d['total_nis'] * (new_usd / old_usd), 2)
+        col.update_one({'_id': d['_id']}, {'$set': upd, '$pull': {'items': {'asset': asset_oid}}} if upd
+                       else {'$pull': {'items': {'asset': asset_oid}}})
+
+
 @assets_bp.route('/<id>/delete', methods=['POST'])
 @login_required
 def delete(id):
@@ -528,36 +550,29 @@ def delete(id):
     sn = asset.serial_number
     asset_oid = asset.id
 
-    # Block deletion if asset is referenced in active purchases or estimates
-    from app.models.estimate import Estimate
-    from app.models.purchase import Purchase, ACTIVE_STATUSES as _PO_ACTIVE
-    active_po = Purchase._get_collection().find_one(
-        {'status': {'$in': _PO_ACTIVE}, 'items.asset': asset_oid},
-        {'_id': 1}
-    )
-    if active_po:
-        flash(
-            f'לא ניתן למחוק "{sn}" — הפריט מופיע בהזמנת רכש פעילה.',
-            'danger'
-        )
-        return redirect(url_for('assets.detail', id=str(asset_oid)))
-
-    active_est = Estimate._get_collection().find_one(
-        {'status': 'pending', 'record_type': {'$ne': 'estimate'},
-         'items.asset': asset_oid},
-        {'_id': 1}
-    )
-    if active_est:
-        flash(
-            f'לא ניתן למחוק "{sn}" — הפריט מופיע בהקצאה פעילה.',
-            'danger'
-        )
-        return redirect(url_for('assets.detail', id=str(asset_oid)))
-
+    _detach_asset_everywhere(asset_oid)
     AssetEvent.objects(asset=asset).delete()
     asset.delete()
     cache.delete_memoized(_fetch_assets_unfiltered)
     flash(t.get('flash_retired', '{sn} deleted.').format(sn=sn), 'danger')
+    return redirect(url_for('assets.list_assets'))
+
+
+@assets_bp.route('/bulk-delete', methods=['POST'])
+@login_required
+def bulk_delete():
+    if not current_user.is_admin:
+        abort(403)
+    t = getattr(g, 't', {})
+    ids = [o for o in (_oid(x) for x in request.form.getlist('ids')[:5000]) if o is not None]
+    n = 0
+    for asset in Asset.objects(id__in=ids):
+        _detach_asset_everywhere(asset.id)
+        AssetEvent.objects(asset=asset).delete()
+        asset.delete()
+        n += 1
+    cache.delete_memoized(_fetch_assets_unfiltered)
+    flash(t.get('flash_bulk_deleted', '{n} items deleted.').format(n=n), 'danger' if n else 'warning')
     return redirect(url_for('assets.list_assets'))
 
 
