@@ -54,6 +54,7 @@
               {{ form.subcategory_id(class="form-select") }}
               <div class="form-text" id="subcategoryHelp"
                    data-help="{{ t.get('subcategory_help', 'Optional. Pick a sub-category of the category above.') }}"
+                   data-move="{{ t.get('subcategory_move', 'The item will move to the category: {cat}') }}"
                    data-none="{{ t.get('subcategory_none', 'This category has no sub-categories yet. Create one from the inventory page.') }}">{{ t.get('subcategory_help', 'Optional. Pick a sub-category of the category above.') }}</div>
             </div>
 
@@ -295,30 +296,58 @@
   });
 
 
-// Show only the sub-categories of the category being chosen (the field stays optional)
+// Every sub-category is offered, grouped by category. Picking one from another category
+// switches the category field to match, so moving an item is one click.
 (function () {
   var typeSel = document.getElementById('asset_type_id');
   var subSel = document.getElementById('subcategory_id');
   var help = document.getElementById('subcategoryHelp');
   if (!typeSel || !subSel) return;
-  var all = Array.prototype.map.call(subSel.options, function (o) {
+  var opts = Array.prototype.map.call(subSel.options, function (o) {
     return { value: o.value, text: o.textContent, type: o.getAttribute('data-type') || '' };
   });
+  var typeName = {};
+  Array.prototype.forEach.call(typeSel.options, function (o) { typeName[o.value] = o.textContent.trim(); });
+  function plain(t) { return t.split(' › ').slice(1).join(' › '); }
   function rebuild() {
-    var type = typeSel.value, keep = subSel.value;
+    var keep = subSel.value, cur = typeSel.value;
     subSel.textContent = '';
-    all.forEach(function (o) {
-      if (o.value && o.type !== type) return;
-      var opt = document.createElement('option');
-      opt.value = o.value;
-      opt.textContent = o.value ? o.text.split(' \u203a ').slice(1).join(' \u203a ') : o.text;
-      subSel.appendChild(opt);
+    var none = document.createElement('option'); none.value = ''; none.textContent = '—'; subSel.appendChild(none);
+    var order = [cur].concat(Object.keys(typeName).filter(function (k) { return k !== cur; }));
+    order.forEach(function (tid) {
+      var group = opts.filter(function (o) { return o.value && o.type === tid; });
+      if (!group.length) return;
+      var og = document.createElement('optgroup');
+      og.label = (typeName[tid] || '') + '';
+      group.forEach(function (o) {
+        var opt = document.createElement('option');
+        opt.value = o.value; opt.textContent = plain(o.text); og.appendChild(opt);
+      });
+      subSel.appendChild(og);
     });
     subSel.value = keep;
     if (subSel.value !== keep) subSel.value = '';
-    if (help) help.textContent = subSel.options.length > 1 ? help.dataset.help : help.dataset.none;
+    note();
   }
-  typeSel.addEventListener('change', rebuild);
+  function note() {
+    if (!help) return;
+    var sel = opts.filter(function (o) { return o.value === subSel.value; })[0];
+    if (sel && sel.type !== typeSel.value) {
+      help.textContent = help.dataset.move.replace('{cat}', typeName[sel.type] || '');
+    } else {
+      help.textContent = subSel.options.length > 1 ? help.dataset.help : help.dataset.none;
+    }
+  }
+  typeSel.addEventListener('change', function () {
+    var sel = opts.filter(function (o) { return o.value === subSel.value; })[0];
+    if (sel && sel.type !== typeSel.value) subSel.value = '';
+    rebuild();
+  });
+  subSel.addEventListener('change', function () {
+    var sel = opts.filter(function (o) { return o.value === subSel.value; })[0];
+    if (sel && sel.type && sel.type !== typeSel.value) { typeSel.value = sel.type; rebuild(); subSel.value = sel.value; if (help) help.textContent = help.dataset.move.replace('{cat}', typeName[sel.type] || ''); return; }
+    note();
+  });
   rebuild();
 })();
 </script>

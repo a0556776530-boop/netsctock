@@ -210,6 +210,17 @@ def _subcategory_name(sub_id, asset_type):
     return sc.name if sc else None
 
 
+def _category_and_sub(sub_id, asset_type):
+    """(category, sub-category name) to store. The form lets you pick ANY sub-category;
+    one that lives in another category moves the item into that category."""
+    oid = _oid(sub_id)
+    if oid is not None:
+        sc = SubCategory.objects(id=oid).first()
+        if sc is not None:
+            return sc.asset_type, sc.name
+    return asset_type, None
+
+
 def _subcategory_id_of(asset):
     name = (asset.subcategory or '').strip()
     at = asset.safe_asset_type
@@ -414,10 +425,10 @@ def new_asset():
         asset = Asset(
             component_id  = (form.component_id.data or '').strip() or None,
             serial_number = form.serial_number.data.strip().upper(),
-            asset_type    = asset_type,
+            asset_type    = _category_and_sub(form.subcategory_id.data, asset_type)[0],
             model         = (form.model.data or '').strip() or None,
             manufacturer  = (form.manufacturer.data or '').strip() or None,
-            subcategory   = _subcategory_name(form.subcategory_id.data, asset_type),
+            subcategory   = _category_and_sub(form.subcategory_id.data, asset_type)[1],
             status        = 'in_storage',
             notes         = (form.notes.data or '').strip() or None,
             price_usd     = float(form.price_usd.data) if form.price_usd.data is not None else None,
@@ -493,10 +504,10 @@ def edit(id):
         photo_data = request.form.get('photo_data', '').strip()
         asset.component_id  = (form.component_id.data or '').strip() or None
         asset.serial_number = form.serial_number.data.strip().upper()
-        asset.asset_type    = AssetType.objects(id=form.asset_type_id.data).first()
+        asset.asset_type, asset.subcategory = _category_and_sub(
+            form.subcategory_id.data, AssetType.objects(id=form.asset_type_id.data).first())
         asset.model         = (form.model.data or '').strip() or None
         asset.manufacturer  = (form.manufacturer.data or '').strip() or None
-        asset.subcategory   = _subcategory_name(form.subcategory_id.data, asset.asset_type)
         asset.notes         = (form.notes.data or '').strip() or None
         asset.price_usd     = float(form.price_usd.data) if form.price_usd.data is not None else None
         asset.price_nis     = float(form.price_nis.data) if form.price_nis.data is not None else None
