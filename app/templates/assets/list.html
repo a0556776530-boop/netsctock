@@ -132,6 +132,17 @@
       </div>
     </div>
 
+    <!-- Category tabs (Excel-sheet style) -->
+    <style>
+      .cat-tabs { display:flex; gap:2px; overflow-x:auto; padding:0 2px; border-bottom:2px solid #198754; margin-bottom:.75rem; scrollbar-width:thin; }
+      .cat-tab { flex:0 0 auto; border:1px solid #dee2e6; border-bottom:0; background:#f1f3f5; color:#495057; padding:.4rem .9rem; font-size:.88rem; border-radius:.5rem .5rem 0 0; cursor:pointer; white-space:nowrap; transition:background .12s; }
+      .cat-tab:hover { background:#e4e8eb; }
+      .cat-tab.active { background:#198754; border-color:#198754; color:#fff; font-weight:600; }
+      .cat-tab .n { font-size:.72rem; opacity:.75; margin-inline-start:.35rem; }
+      .cat-tab.zero:not(.active) { opacity:.5; }
+    </style>
+    <div class="cat-tabs" id="catTabs" role="tablist"></div>
+
     <!-- Filters -->
     <div class="card border-0 shadow-sm mb-3">
       <div class="card-body py-2">
@@ -1180,6 +1191,41 @@
   var assetCountEl = document.getElementById('assetCount');
   var searchForm   = searchInput ? searchInput.closest('form') : null;
   var currentStatusFilter = 'all';
+  var currentGroup = '';
+  try { currentGroup = localStorage.getItem('assetsCatTab') || ''; } catch (_) {}
+  var catTabsEl = document.getElementById('catTabs');
+  var tabCounts = {};
+  function buildTabs() {
+    if (!catTabsEl) return;
+    var labels = Array.prototype.map.call(document.querySelectorAll('tr[data-group-row]'), function (r) { return r.getAttribute('data-group-row'); });
+    if (labels.indexOf(currentGroup) === -1) currentGroup = '';
+    catTabsEl.textContent = '';
+    [''].concat(labels).forEach(function (lbl) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'cat-tab'; b.setAttribute('role', 'tab');
+      b.setAttribute('data-tab', lbl);
+      var s = document.createElement('span'); s.textContent = lbl || ({{ (t.get('all_types') or 'All')|tojson }});
+      var n = document.createElement('span'); n.className = 'n';
+      b.appendChild(s); b.appendChild(n);
+      b.addEventListener('click', function () {
+        currentGroup = lbl;
+        try { localStorage.setItem('assetsCatTab', lbl); } catch (_) {}
+        filterRows();
+      });
+      catTabsEl.appendChild(b);
+    });
+  }
+  function paintTabs() {
+    if (!catTabsEl) return;
+    Array.prototype.forEach.call(catTabsEl.children, function (b) {
+      var lbl = b.getAttribute('data-tab');
+      var c = lbl ? (tabCounts[lbl] || 0) : Object.keys(tabCounts).reduce(function (a, k) { return a + tabCounts[k]; }, 0);
+      b.querySelector('.n').textContent = c;
+      b.classList.toggle('active', lbl === currentGroup);
+      b.classList.toggle('zero', c === 0);
+      b.setAttribute('aria-selected', lbl === currentGroup ? 'true' : 'false');
+    });
+  }
 
   // Per-row cache of highlight-able cells and their original text
   var hlCache = new Map();
@@ -1236,12 +1282,16 @@
     var q    = searchInput ? searchInput.value.trim() : '';
     var ql   = q.toLowerCase();
     var gCnt = {}, sCnt = {}, total = 0;
+    tabCounts = {};
 
     document.querySelectorAll('tr[data-asset-row]').forEach(function (row) {
       var text = row.getAttribute('data-q') || '';
       var matchesText   = !ql || text.indexOf(ql) !== -1;
       var matchesStatus = currentStatusFilter === 'all' || row.getAttribute('data-status') === currentStatusFilter;
-      var show = matchesText && matchesStatus;
+      var rg = row.getAttribute('data-group');
+      var passBase = matchesText && matchesStatus;
+      if (passBase) tabCounts[rg] = (tabCounts[rg] || 0) + 1;
+      var show = passBase && (!currentGroup || rg === currentGroup);
       setVisible(row, show);
       applyHL(row, show ? q : '');
       if (show) {
@@ -1270,6 +1320,7 @@
       if (badge) badge.textContent = cnt;
     });
 
+    paintTabs();
     if (assetCountEl) assetCountEl.textContent = total;
     if (noResultsRow) {
       var anyRows = !!document.querySelector('tr[data-asset-row]');
@@ -1290,6 +1341,9 @@
       history.replaceState(null, '', url.toString());
     } catch (_) {}
   }
+
+  buildTabs();
+  filterRows();
 
   if (searchInput) {
     searchInput.addEventListener('input', filterRows);
