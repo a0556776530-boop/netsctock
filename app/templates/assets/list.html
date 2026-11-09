@@ -289,20 +289,30 @@
       tr.asset-drop-ghost td * { visibility: hidden; }
 
       /* Category header highlighted while a dragged row hovers over its group */
-      /* ── sub-category headings ───────────────────────────────────────── */
+      /* ── category heading: the biggest level ─────────────────────────── */
+      tr.cat-head td {
+        background: linear-gradient(90deg, #14532d, #198754) !important;
+        color: #fff; padding: .65rem 1rem !important;
+        border-top: 6px solid #fff !important; border-bottom: 0 !important;
+      }
+      tbody.asset-group-body:first-of-type tr.cat-head td { border-top-width: 0 !important; }
+      .cat-head-title { font-size: 1.2rem; font-weight: 800; letter-spacing: .02em; }
+      .cat-head-count { background: rgba(255,255,255,.22); color: #fff; font-weight: 700; font-size: .85rem; border-radius: 999px; padding: .15rem .8rem; margin-inline-start: .75rem; }
+      /* ── sub-category headings: one level below, indented ────────────── */
       tr[data-subgroup-row] td {
         background: #f6f9ff;
         border-top: 1px solid #e3eaf6;
         border-inline-start: 4px solid #7ea6f5;
-        padding: .5rem 1rem !important;
+        padding: .3rem 1rem .3rem 2.2rem !important;
       }
+      [dir="rtl"] tr[data-subgroup-row] td { padding: .3rem 2.2rem .3rem 1rem !important; }
       tr[data-subgroup-row=""] td { background: #f8f9fb; border-inline-start-color: #c9d0da; }
-      .subcat-icon { color: #5b8def; font-size: 1.05rem; }
+      .subcat-icon { color: #5b8def; font-size: .95rem; }
       tr[data-subgroup-row=""] .subcat-icon { color: #9aa5b4; }
-      .subcat-title { font-weight: 700; font-size: .95rem; color: #1f2d3d; }
+      .subcat-title { font-weight: 600; font-size: .85rem; color: #1f2d3d; }
       .subcat-count {
-        background: #e3edff; color: #2b5fd9; font-weight: 700; font-size: .75rem;
-        border-radius: 999px; padding: .15rem .65rem; min-width: 1.8rem; text-align: center;
+        background: #e3edff; color: #2b5fd9; font-weight: 700; font-size: .7rem;
+        border-radius: 999px; padding: .1rem .55rem; min-width: 1.8rem; text-align: center;
       }
       tr[data-subgroup-row=""] .subcat-count { background: #eceff3; color: #5b6573; }
       .subcat-add { border-radius: 999px; font-weight: 600; font-size: .78rem; padding: .18rem .85rem; line-height: 1.5; }
@@ -462,10 +472,10 @@
 
           {% for group_label, group_assets in grouped_assets %}
           <tbody class="asset-group-body" data-group="{{ group_label }}">
-            <tr class="table-light" data-group-row="{{ group_label }}">
-              <td colspan="{{ 13 if current_user.can_edit else 11 }}" class="py-2 px-3 border-top border-2">
-                <span class="fw-semibold small">{{ group_label }}</span>
-                <span class="badge bg-secondary bg-opacity-25 text-secondary ms-2" data-group-count="{{ group_label }}">{{ group_assets | length }}</span>
+            <tr class="cat-head" data-group-row="{{ group_label }}">
+              <td colspan="{{ 13 if current_user.can_edit else 11 }}">
+                <span class="cat-head-title">{{ group_label }}</span>
+                <span class="cat-head-count" data-group-count="{{ group_label }}">{{ group_assets | length }}</span>
               </td>
             </tr>
 
