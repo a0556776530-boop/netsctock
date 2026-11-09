@@ -132,65 +132,12 @@
       </div>
     </div>
 
-    <!-- Category tabs (Excel-sheet style) -->
-    <style>
-      .cat-tabs { display:flex; gap:2px; overflow-x:auto; padding:0 2px; border-bottom:2px solid #198754; margin-bottom:.75rem; scrollbar-width:thin; }
-      .cat-tab { flex:0 0 auto; border:1px solid #dee2e6; border-bottom:0; background:#f1f3f5; color:#495057; padding:.4rem .9rem; font-size:.88rem; border-radius:.5rem .5rem 0 0; cursor:pointer; white-space:nowrap; transition:background .12s; }
-      .cat-tab:hover { background:#e4e8eb; }
-      .cat-tab.active { background:#198754; border-color:#198754; color:#fff; font-weight:600; }
-      .cat-tab .n { font-size:.72rem; opacity:.75; margin-inline-start:.35rem; }
-      .cat-tab.zero:not(.active) { opacity:.5; }
-    </style>
-    <div class="cat-tabs" id="catTabs" role="tablist"></div>
-
-    <!-- Filters -->
-    <div class="card border-0 shadow-sm mb-3">
-      <div class="card-body py-2">
-        <form method="GET" class="row g-2 align-items-end">
-          <div class="col-12 col-md-5">
-            <div class="search-wrap">
-              <i class="bi bi-search search-icon position-absolute top-50 translate-middle-y text-muted"></i>
-              <input type="text" id="searchInput" name="q" value="{{ q }}"
-                     class="form-control form-control-sm search-field"
-                     placeholder="{{ t.search_placeholder }}"
-                     autocomplete="off" spellcheck="false">
-              <button type="button" id="searchClear" class="search-clear position-absolute top-50 translate-middle-y"
-                      tabindex="-1" title="{{ t.clear_search_title }}">
-                <i class="bi bi-x-circle-fill"></i>
-              </button>
-            </div>
-          </div>
-
-          <div class="col-6 col-md-2">
-            <select name="type" class="form-select form-select-sm" id="typeFilter">
-              <option value="">{{ t.all_types }}</option>
-              {% for tp in asset_types %}
-              <option value="{{ tp.id }}" {% if type_filter == tp.id %}selected{% endif %}>{{ tp.name }}</option>
-              {% endfor %}
-            </select>
-          </div>
-
-          <div class="col-6 col-md-2 d-flex gap-1">
-            {% if q or type_filter %}
-            <a href="{{ url_for('assets.list_assets') }}" class="btn btn-sm btn-outline-secondary" title="נקה פילטר">
-              <i class="bi bi-x"></i>
-            </a>
-            {% else %}
-            <button type="button" class="btn btn-sm btn-outline-secondary" style="opacity:0.35; cursor:default;" title="אין פילטר פעיל">
-              <i class="bi bi-x"></i>
-            </button>
-            {% endif %}
-          </div>
-        </form>
-      </div>
-    </div>
-
     <!-- Status filter pills -->
     <style>
       .pf-btn {
         display: inline-flex; align-items: center; gap: 6px;
         border: 2px solid; border-radius: 22px;
-        padding: 5px 14px; font-size: .8rem; font-weight: 600;
+        padding: 2px 10px; font-size: .75rem; font-weight: 600;
         cursor: pointer; transition: background .15s, color .15s, box-shadow .15s;
         white-space: nowrap; line-height: 1.4; background: transparent;
       }
@@ -209,13 +156,56 @@
       ('in_storage', 'pf-in_storage', t.status_in_storage, assets | selectattr('status', 'equalto', 'in_storage') | list | length),
       ('assigned', 'pf-assigned', t.status_assigned, assets | selectattr('status', 'equalto', 'assigned') | list | length),
     ] %}
-    <div class="d-flex gap-2 flex-wrap mb-3" id="statusFilterBar">
+    <!-- Filters -->
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-body py-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+        <form method="GET" class="d-flex align-items-center gap-2 flex-grow-1" style="min-width:320px;">
+          <div class="flex-grow-1">
+            <div class="search-wrap">
+              <i class="bi bi-search search-icon position-absolute top-50 translate-middle-y text-muted"></i>
+              <input type="text" id="searchInput" name="q" value="{{ q }}"
+                     class="form-control form-control-sm search-field"
+                     placeholder="{{ t.search_placeholder }}"
+                     autocomplete="off" spellcheck="false">
+              <button type="button" id="searchClear" class="search-clear position-absolute top-50 translate-middle-y"
+                      tabindex="-1" title="{{ t.clear_search_title }}">
+                <i class="bi bi-x-circle-fill"></i>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <select name="type" class="form-select form-select-sm" id="typeFilter">
+              <option value="">{{ t.all_types }}</option>
+              {% for tp in asset_types %}
+              <option value="{{ tp.id }}" {% if type_filter == tp.id %}selected{% endif %}>{{ tp.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="d-flex gap-1">
+            {% if q or type_filter %}
+            <a href="{{ url_for('assets.list_assets') }}" class="btn btn-sm btn-outline-secondary" title="נקה פילטר">
+              <i class="bi bi-x"></i>
+            </a>
+            {% else %}
+            <button type="button" class="btn btn-sm btn-outline-secondary" style="opacity:0.35; cursor:default;" title="אין פילטר פעיל">
+              <i class="bi bi-x"></i>
+            </button>
+            {% endif %}
+          </div>
+        </form>
+        <div class="d-flex gap-1 flex-nowrap" id="statusFilterBar">
       {% for filter_key, css_class, label, cnt in status_defs %}
-      <button type="button" class="pf-btn {{ css_class }} {{ 'active' if filter_key == 'all' }}" data-status-filter="{{ filter_key }}">
+          <button type="button" class="pf-btn {{ css_class }} {{ 'active' if filter_key == 'all' }}" data-status-filter="{{ filter_key }}">
         {{ label }}
         <span class="pf-badge">{{ cnt }}</span>
-      </button>
+          </button>
       {% endfor %}
+    </div>
+      </div>
+      </div>
     </div>
 
     {% if current_user.can_edit %}
@@ -240,6 +230,17 @@
       </div>
     </form>
     {% endif %}
+
+    <!-- Category tabs (Excel-sheet style), right above the table -->
+    <style>
+      .cat-tabs { display:flex; flex-wrap:wrap; gap:1px; padding:0 1px; border-bottom:2px solid #198754; margin-bottom:.4rem; }
+      .cat-tab { flex:0 0 auto; border:1px solid #dee2e6; border-bottom:0; background:#f1f3f5; color:#495057; padding:.18rem .4rem; font-size:.72rem; border-radius:.4rem .4rem 0 0; cursor:pointer; white-space:nowrap; transition:background .12s; line-height:1.3; }
+      .cat-tab:hover { background:#e4e8eb; }
+      .cat-tab.active { background:#198754; border-color:#198754; color:#fff; font-weight:600; }
+      .cat-tab .n { font-size:.66rem; opacity:.75; margin-inline-start:.25rem; }
+      .cat-tab.zero:not(.active) { opacity:.5; }
+    </style>
+    <div class="cat-tabs" id="catTabs" role="tablist"></div>
 
     </div><!-- /assetsStickyTop -->
 
@@ -1306,11 +1307,12 @@
       var key = row.getAttribute('data-group') + '|' + row.getAttribute('data-subgroup-row'), cnt = sCnt[key] || 0;
       var noFilter = !ql && currentStatusFilter === 'all';
       var real = row.hasAttribute('data-subgroup-real');
-      setVisible(row, cnt > 0 || (real && noFilter));
+      var inTab = !currentGroup || row.getAttribute('data-group') === currentGroup;
+      setVisible(row, inTab && (cnt > 0 || (real && noFilter)));
       var badge = row.querySelector('[data-subgroup-count]');
       if (badge) badge.textContent = cnt;
       var ph = row.nextElementSibling;
-      if (ph && ph.hasAttribute('data-subgroup-empty')) setVisible(ph, cnt === 0 && noFilter);
+      if (ph && ph.hasAttribute('data-subgroup-empty')) setVisible(ph, inTab && cnt === 0 && noFilter);
     });
 
     document.querySelectorAll('tr[data-group-row]').forEach(function (row) {
