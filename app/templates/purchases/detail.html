@@ -89,6 +89,10 @@
               </td>
             </tr>
             <tr>
+              <td class="text-muted small fw-semibold">{{ t.get('purchase_col_notes', 'Notes') }}</td>
+              <td class="small" style="white-space:pre-line;">{{ purchase.notes or '—' }}</td>
+            </tr>
+            <tr>
               <td class="text-muted small fw-semibold">{{ t.col_created }}</td>
               <td class="small">{{ purchase.created_at.strftime('%d %b %Y') if purchase.created_at else '—' }}</td>
             </tr>

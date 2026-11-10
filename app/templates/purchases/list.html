@@ -3,6 +3,8 @@
 {% block page_title %}{{ t.nav_purchases }}{% endblock %}
 
 {% block content %}
+{% set area = 'purchases' %}
+{% include 'purchases/_tabs.html' %}
 
 {# ── כותרת + כפתורי פעולה ────────────────────────────────────────────────── #}
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -108,6 +110,7 @@
             data-status="{{ p.status }}">
           <td class="fw-semibold" style="padding:10px 16px;">
             <a href="{{ url_for('purchases.detail', id=p.id) }}" class="text-decoration-none">{{ p.name }}</a>
+            {% if p.notes %}<div class="small text-muted fw-normal" style="max-width:260px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="{{ p.notes }}"><i class="bi bi-chat-left-text me-1"></i>{{ p.notes }}</div>{% endif %}
           </td>
           <td class="small text-muted" style="padding:10px 16px;">
             {{ p.bom_date.strftime('%d %b %Y') if p.bom_date else '—' }}

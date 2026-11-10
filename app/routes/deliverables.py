@@ -1,0 +1,109 @@
+from flask import (Blueprint, render_template, redirect, url_for, flash,
+                   request, abort, g, jsonify)
+from flask_login import login_required, current_user
+
+from app.models.deliverable import Deliverable, STATUSES, STATUS_COLORS
+from app.models.purchase import CURRENCIES
+from app.routes.purchases import _parse_date, _parse_amount
+from app.utils.mongo_helpers import get_or_404
+
+deliverables_bp = Blueprint('deliverables', __name__, url_prefix='/deliverables')
+
+
+def _no_warehouse():
+    if current_user.is_warehouse:
+        abort(403)
+
+
+def _fill(d, form):
+    """Copy the posted form into a Deliverable. Returns an error message or None."""
+    name = (form.get('name') or '').strip()
+    if not name:
+        return 'flash_name_required'
+    status = form.get('status', d.status or STATUSES[0])
+    currency = form.get('currency', d.currency or 'ILS')
+    d.name = name[:200]
+    d.status = status if status in STATUSES else STATUSES[0]
+    d.currency = currency if currency in CURRENCIES else 'ILS'
+    d.budget_date = _parse_date(form.get('budget_date'))
+    d.amount = _parse_amount(form.get('amount'))
+    d.emf = (form.get('emf') or '').strip()[:200] or None
+    d.requirement = (form.get('requirement') or '').strip()[:200] or None
+    d.order = (form.get('order') or '').strip()[:200] or None
+    d.notes = (form.get('notes') or '').strip()[:2000] or None
+    return None
+
+
+@deliverables_bp.route('/')
+@login_required
+def list_deliverables():
+    _no_warehouse()
+    items = list(Deliverable.objects.order_by('-created_at'))
+    return render_template('deliverables/list.html', items=items, statuses=STATUSES,
+                           status_colors=STATUS_COLORS)
+
+
+@deliverables_bp.route('/new', methods=['GET', 'POST'])
+@login_required
+def new_deliverable():
+    if not current_user.can_edit:
+        abort(403)
+    t = getattr(g, 't', {})
+    d = Deliverable(created_by=current_user._get_current_object())
+    if request.method == 'POST':
+        err = _fill(d, request.form)
+        if err:
+            flash(t.get(err, 'Task name is required.'), 'danger')
+            return render_template('deliverables/form.html', d=d, is_edit=False, statuses=STATUSES,
+                                   currencies=CURRENCIES, form_data=request.form)
+        d.save()
+        flash(t.get('flash_deliverable_created', 'Deliverable created.'), 'success')
+        return redirect(url_for('deliverables.list_deliverables'))
+    return render_template('deliverables/form.html', d=d, is_edit=False, statuses=STATUSES,
+                           currencies=CURRENCIES, form_data=None)
+
+
+@deliverables_bp.route('/<id>/edit', methods=['GET', 'POST'])
+@login_required
+def edit(id):
+    if not current_user.can_edit:
+        abort(403)
+    t = getattr(g, 't', {})
+    d = get_or_404(Deliverable, id)
+    if request.method == 'POST':
+        err = _fill(d, request.form)
+        if err:
+            flash(t.get(err, 'Task name is required.'), 'danger')
+            return render_template('deliverables/form.html', d=d, is_edit=True, statuses=STATUSES,
+                                   currencies=CURRENCIES, form_data=request.form)
+        d.save()
+        flash(t.get('flash_deliverable_updated', 'Deliverable updated.'), 'success')
+        return redirect(url_for('deliverables.list_deliverables'))
+    return render_template('deliverables/form.html', d=d, is_edit=True, statuses=STATUSES,
+                           currencies=CURRENCIES, form_data=None)
+
+
+@deliverables_bp.route('/<id>/status', methods=['POST'])
+@login_required
+def set_status(id):
+    if not current_user.can_edit:
+        return jsonify({'ok': False, 'error': 'forbidden'}), 403
+    d = get_or_404(Deliverable, id)
+    new = (request.form.get('status') or '').strip()
+    if new not in STATUSES:
+        return jsonify({'ok': False, 'error': 'invalid status'}), 400
+    d.status = new
+    d.save()
+    return jsonify({'ok': True, 'status': new, 'color': STATUS_COLORS[new]})
+
+
+@deliverables_bp.route('/<id>/delete', methods=['POST'])
+@login_required
+def delete(id):
+    if not current_user.is_admin:
+        abort(403)
+    t = getattr(g, 't', {})
+    d = get_or_404(Deliverable, id)
+    d.delete()
+    flash(t.get('flash_deliverable_deleted', 'Deliverable deleted.'), 'warning')
+    return redirect(url_for('deliverables.list_deliverables'))

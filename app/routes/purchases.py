@@ -201,6 +201,7 @@ def new_purchase():
             emf = request.form.get('emf', '').strip() or None
             requirement = request.form.get('requirement', '').strip() or None
             order = request.form.get('order', '').strip() or None
+            notes = request.form.get('notes', '').strip()[:2000] or None
             items = _parse_items(request.form, assets_by_id)
 
             p = Purchase(
@@ -212,6 +213,7 @@ def new_purchase():
                 emf             = emf,
                 requirement     = requirement,
                 order           = order,
+                notes           = notes,
                 status          = status,
                 bom_file        = bom_filename,
                 items           = items,
@@ -296,6 +298,7 @@ def edit(id):
         purchase.emf             = request.form.get('emf', '').strip() or None
         purchase.requirement     = request.form.get('requirement', '').strip() or None
         purchase.order           = request.form.get('order', '').strip() or None
+        purchase.notes           = request.form.get('notes', '').strip()[:2000] or None
         purchase.status          = status
         purchase.bom_file        = bom_filename
         purchase.items           = _parse_items(request.form, assets_by_id)

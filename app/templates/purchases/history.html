@@ -3,6 +3,8 @@
 {% block page_title %}{{ t.purchase_history_title }}{% endblock %}
 
 {% block content %}
+{% set area = 'purchases' %}
+{% include 'purchases/_tabs.html' %}
 <div class="d-flex justify-content-between align-items-center mb-3">
   <span class="text-muted small">{{ purchases | length }} {{ t.purchase_history_count }}</span>
   <a href="{{ url_for('purchases.list_purchases') }}" class="btn btn-outline-secondary btn-sm">

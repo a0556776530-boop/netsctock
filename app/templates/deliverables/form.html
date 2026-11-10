@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+{% block title %}{{ t.get('edit_deliverable_title', 'Edit deliverable') if is_edit else t.get('new_deliverable_title', 'New deliverable') }}{% endblock %}
+{% block page_title %}{{ t.get('edit_deliverable_title', 'Edit deliverable') if is_edit else t.get('new_deliverable_title', 'New deliverable') }}{% endblock %}
+
+{% block content %}
+{% set area = 'deliverables' %}
+{% include 'purchases/_tabs.html' %}
+{% set fd = form_data %}
+<div class="row justify-content-center"><div class="col-12 col-xl-9">
+<form method="POST" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="card border-0 shadow-sm mb-4"><div class="card-body">
+    <div class="row g-3">
+      <div class="col-12 col-md-8">
+        <label class="form-label fw-semibold">{{ t.purchase_col_name }} <span class="text-danger">*</span></label>
+        <input type="text" name="name" class="form-control" required maxlength="200" autofocus
+               value="{{ fd.get('name', '') if fd else (d.name or '') }}">
+      </div>
+      <div class="col-12 col-md-4">
+        <label class="form-label fw-semibold">{{ t.purchase_col_status }}</label>
+        {% set cur = fd.get('status') if fd else d.status %}
+        <select name="status" class="form-select">
+          {% for s in statuses %}{% set k = 'deliverable_status_' ~ s.lower().replace(' ', '_') %}
+          <option value="{{ s }}" {{ 'selected' if s == cur }}>{{ t[k] if k in t else s }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-4">
+        <label class="form-label fw-semibold">{{ t.get('deliverable_col_budget_date', 'Budget received') }}</label>
+        <input type="date" name="budget_date" class="form-control"
+               value="{{ fd.get('budget_date', '') if fd else (d.budget_date.strftime('%Y-%m-%d') if d.budget_date else '') }}">
+      </div>
+      <div class="col-6 col-md-4">
+        <label class="form-label fw-semibold">{{ t.purchase_col_amount }}</label>
+        <input type="text" name="amount" class="form-control font-monospace" inputmode="decimal" autocomplete="off" placeholder="0"
+               value="{{ fd.get('amount', '') if fd else ('{:,.2f}'.format(d.amount) if d.amount else '') }}">
+      </div>
+      <div class="col-6 col-md-4">
+        <label class="form-label fw-semibold">{{ t.purchase_col_currency }}</label>
+        {% set curc = fd.get('currency') if fd else d.currency %}
+        <select name="currency" class="form-select">
+          {% for c in currencies %}{% set ck = 'purchase_currency_' ~ c.lower().replace(' ', '_') %}
+          <option value="{{ c }}" {{ 'selected' if c == curc }}>{{ t[ck] if ck in t else c }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-4">
+        <label class="form-label fw-semibold">{{ t.purchase_col_emf }}</label>
+        <input type="text" name="emf" class="form-control" maxlength="200" value="{{ fd.get('emf', '') if fd else (d.emf or '') }}">
+      </div>
+      <div class="col-12 col-md-4">
+        <label class="form-label fw-semibold">{{ t.purchase_col_requirement }}</label>
+        <input type="text" name="requirement" class="form-control" maxlength="200" value="{{ fd.get('requirement', '') if fd else (d.requirement or '') }}">
+      </div>
+      <div class="col-12 col-md-4">
+        <label class="form-label fw-semibold">{{ t.purchase_col_order }}</label>
+        <input type="text" name="order" class="form-control" maxlength="200" value="{{ fd.get('order', '') if fd else (d.order or '') }}">
+      </div>
+      <div class="col-12">
+        <label class="form-label fw-semibold">{{ t.get('purchase_col_notes', 'Notes') }}</label>
+        <textarea name="notes" rows="4" maxlength="2000" class="form-control">{{ fd.get('notes', '') if fd else (d.notes or '') }}</textarea>
+      </div>
+    </div>
+  </div></div>
+  <div class="d-flex gap-2">
+    <button type="submit" class="btn btn-primary px-4">{{ t.get('btn_save', 'Save') }}</button>
+    <a href="{{ url_for('deliverables.list_deliverables') }}" class="btn btn-outline-secondary">{{ t.get('btn_cancel', 'Cancel') }}</a>
+  </div>
+</form>
+</div></div>
+{% endblock %}

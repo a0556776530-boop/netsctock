@@ -64,6 +64,7 @@ def create_app(config_class=Config):
     from .routes.estimates import estimates_bp
     from .routes.purchases import purchases_bp
     from .routes.pools import pools_bp
+    from .routes.deliverables import deliverables_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
@@ -73,6 +74,7 @@ def create_app(config_class=Config):
     app.register_blueprint(estimates_bp)
     app.register_blueprint(purchases_bp)
     app.register_blueprint(pools_bp)
+    app.register_blueprint(deliverables_bp)
 
     from datetime import datetime
     from .utils.translations import TRANSLATIONS

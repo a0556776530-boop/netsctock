@@ -80,6 +80,7 @@ class Purchase(me.Document):
     order           = me.StringField(max_length=200)
     status          = me.StringField(choices=STATUSES, default='BOM Transferred')
     bom_file        = me.StringField()
+    notes           = me.StringField(max_length=2000)
     items           = me.EmbeddedDocumentListField(PurchaseItem)
     created_at      = me.DateTimeField(default=datetime.utcnow)
     received_at     = me.DateTimeField()   # set atomically on first receipt sync

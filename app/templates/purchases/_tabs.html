@@ -1,0 +1,18 @@
+{# Purchases area tabs: Purchases | Deliverables #}
+<style>
+  .area-tabs { display:flex; gap:2px; border-bottom:2px solid #0d6efd; margin-bottom:1rem; }
+  .area-tab { padding:.5rem 1.4rem; font-weight:600; font-size:.95rem; color:#495057; background:#f1f3f5;
+              border:1px solid #dee2e6; border-bottom:0; border-radius:.55rem .55rem 0 0; text-decoration:none; }
+  .area-tab:hover { background:#e4e8eb; color:#212529; }
+  .area-tab.active { background:#0d6efd; border-color:#0d6efd; color:#fff; }
+</style>
+<div class="area-tabs">
+  <a class="area-tab {% if area == 'purchases' %}active{% endif %}" href="{{ url_for('purchases.list_purchases') }}">
+    <i class="bi bi-bag me-1"></i>{{ t.nav_purchases }}
+  </a>
+  {% if not current_user.is_warehouse %}
+  <a class="area-tab {% if area == 'deliverables' %}active{% endif %}" href="{{ url_for('deliverables.list_deliverables') }}">
+    <i class="bi bi-person-workspace me-1"></i>{{ t.get('nav_deliverables', 'Deliverables') }}
+  </a>
+  {% endif %}
+</div>
