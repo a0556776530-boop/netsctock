@@ -43,6 +43,14 @@ def list_deliverables():
                            status_colors=STATUS_COLORS)
 
 
+@deliverables_bp.route('/<id>')
+@login_required
+def detail(id):
+    _no_warehouse()
+    d = get_or_404(Deliverable, id)
+    return render_template('deliverables/detail.html', d=d, status_colors=STATUS_COLORS)
+
+
 @deliverables_bp.route('/new', methods=['GET', 'POST'])
 @login_required
 def new_deliverable():

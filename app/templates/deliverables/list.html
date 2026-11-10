@@ -54,7 +54,6 @@
           <th>{{ t.purchase_col_emf }}</th>
           <th>{{ t.purchase_col_requirement }}</th>
           <th>{{ t.purchase_col_order }}</th>
-          <th>{{ t.get('purchase_col_notes', 'Notes') }}</th>
           <th style="min-width:170px;">{{ t.purchase_col_status }}</th>
           <th></th>
         </tr>
@@ -64,7 +63,7 @@
         <tr class="dl-row {{ 'cancelled' if d.status == statuses[2] }}" data-status="{{ d.status }}"
             data-q="{{ [d.name, d.emf, d.requirement, d.order, d.notes] | select | join(' ') | lower }}">
           <td class="fw-semibold">
-            {% if current_user.can_edit %}<a href="{{ url_for('deliverables.edit', id=d.id) }}" class="text-decoration-none">{{ d.name }}</a>{% else %}{{ d.name }}{% endif %}
+            <a href="{{ url_for('deliverables.detail', id=d.id) }}" class="text-decoration-none">{{ d.name }}</a>
           </td>
           <td class="small text-muted">{{ d.budget_date.strftime('%d %b %Y') if d.budget_date else '—' }}</td>
           <td class="small font-monospace text-end">{% if d.amount %}{{ '{:,.2f}'.format(d.amount) }}{% else %}—{% endif %}</td>
@@ -73,7 +72,6 @@
           <td class="small">{{ d.emf or '—' }}</td>
           <td class="small">{{ d.requirement or '—' }}</td>
           <td class="small">{{ d.order or '—' }}</td>
-          <td class="small text-muted"><div class="dl-note" title="{{ d.notes or '' }}">{{ d.notes or '—' }}</div></td>
           <td class="st">
             {% if current_user.can_edit %}
             <select class="dl-status" data-id="{{ d.id }}" style="background:{{ status_colors.get(d.status, '#475569') }};">
@@ -86,6 +84,8 @@
             {% endif %}
           </td>
           <td class="text-end text-nowrap">
+            <a href="{{ url_for('deliverables.detail', id=d.id) }}" class="btn btn-sm rounded-circle d-inline-flex align-items-center justify-content-center"
+               style="width:30px;height:30px;background:#dbeafe;color:#1d4ed8;border:none;"><i class="bi bi-eye" style="font-size:.8rem;"></i></a>
             {% if current_user.can_edit %}
             <a href="{{ url_for('deliverables.edit', id=d.id) }}" class="btn btn-sm rounded-circle d-inline-flex align-items-center justify-content-center"
                style="width:30px;height:30px;background:#fef9c3;color:#854d0e;border:none;" title="{{ t.btn_edit }}"><i class="bi bi-pencil" style="font-size:.8rem;"></i></a>
@@ -102,7 +102,7 @@
         </tr>
         {% endfor %}
         <tr id="dlEmpty" style="{{ 'display:none;' if items }}">
-          <td colspan="10" class="text-center text-muted py-5">
+          <td colspan="9" class="text-center text-muted py-5">
             <i class="bi bi-person-workspace fs-3 d-block mb-2 opacity-50"></i>{{ t.get('no_deliverables_found', 'No deliverables yet.') }}
           </td>
         </tr>
