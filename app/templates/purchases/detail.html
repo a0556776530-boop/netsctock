@@ -89,6 +89,35 @@
               </td>
             </tr>
             <tr>
+              <td class="text-muted small fw-semibold">{{ t.get('purchase_col_order_file', 'Order output file') }}</td>
+              <td class="small">
+                {% if purchase.order_file %}
+                <a href="{{ url_for('purchases.serve_bom', filename=purchase.order_file) }}" target="_blank" class="text-decoration-none">
+                  <i class="bi bi-paperclip me-1"></i>{{ purchase.order_file }}
+                </a>
+                {% else %}<span class="text-muted">{{ t.get('order_file_none', 'Not uploaded yet') }}</span>{% endif %}
+                {% if current_user.can_edit %}
+                <form method="POST" action="{{ url_for('purchases.order_file', id=purchase.id) }}" enctype="multipart/form-data"
+                      class="d-flex gap-2 mt-2 align-items-center">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="file" name="order_file" class="form-control form-control-sm" required
+                         accept=".pdf,.xlsx,.xls,.csv,.doc,.docx,.png,.jpg">
+                  <button type="submit" class="btn btn-sm btn-primary text-nowrap">
+                    <i class="bi bi-upload me-1"></i>{{ t.get('order_file_replace', 'Replace') if purchase.order_file else t.get('order_file_upload', 'Upload') }}
+                  </button>
+                </form>
+                {% if purchase.order_file %}
+                <form method="POST" action="{{ url_for('purchases.order_file', id=purchase.id) }}" class="mt-1"
+                      onsubmit="return confirm('{{ t.get('order_file_confirm_remove', 'Remove the order file?') }}')">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="remove" value="1">
+                  <button type="submit" class="btn btn-link btn-sm text-danger p-0">{{ t.get('order_file_remove', 'Remove file') }}</button>
+                </form>
+                {% endif %}
+                {% endif %}
+              </td>
+            </tr>
+            <tr>
               <td class="text-muted small fw-semibold">{{ t.get('purchase_col_notes', 'Notes') }}</td>
               <td class="small" style="white-space:pre-line;">{{ purchase.notes or '—' }}</td>
             </tr>

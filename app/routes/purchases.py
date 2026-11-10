@@ -170,6 +170,7 @@ def new_purchase():
             f = request.files.get('bom_file')
             if f and f.filename:
                 bom_filename = _save_bom_file(f)
+            order_filename = _save_bom_file(request.files.get('order_file'))
 
             status = request.form.get('status', 'BOM Transferred')
             if status not in STATUSES:
@@ -216,6 +217,7 @@ def new_purchase():
                 notes           = notes,
                 status          = status,
                 bom_file        = bom_filename,
+                order_file      = order_filename,
                 items           = items,
             )
             p.save()
@@ -272,6 +274,13 @@ def edit(id):
             if saved:
                 bom_filename = saved
 
+        order_filename = purchase.order_file
+        new_order = request.files.get('order_file')
+        if new_order and new_order.filename:
+            saved_o = _save_bom_file(new_order)
+            if saved_o:
+                order_filename = saved_o
+
         old_status = purchase.status
         if old_status in ('Order Received in Warehouse', 'בוטל'):
             flash(t.get('flash_purchase_edit_locked', 'Cannot edit an order in this status.'), 'warning')
@@ -301,6 +310,7 @@ def edit(id):
         purchase.notes           = request.form.get('notes', '').strip()[:2000] or None
         purchase.status          = status
         purchase.bom_file        = bom_filename
+        purchase.order_file      = order_filename
         purchase.items           = _parse_items(request.form, assets_by_id)
         try:
             purchase.save()
@@ -340,6 +350,32 @@ def edit(id):
                            assets=assets, grouped_assets=grouped_assets,
                            statuses=MANUAL_STATUSES, currencies=CURRENCIES,
                            ACTIVE_STATUSES=ACTIVE_STATUSES)
+
+
+@purchases_bp.route('/<id>/order-file', methods=['POST'])
+@login_required
+def order_file(id):
+    """Upload, replace or remove the order output file. Allowed in every status,
+    because it is normally attached after the order was received."""
+    if not current_user.can_edit:
+        abort(403)
+    t = getattr(g, 't', {})
+    purchase = get_or_404(Purchase, id)
+    if request.form.get('remove') == '1':
+        purchase.order_file = None
+        purchase.save()
+        flash(t.get('flash_order_file_removed', 'Order file removed.'), 'info')
+        return redirect(url_for('purchases.detail', id=purchase.id))
+    f = request.files.get('order_file')
+    if not f or not f.filename:
+        flash(t.get('flash_order_file_choose', 'Choose a file first.'), 'warning')
+    elif not _allowed(f.filename):
+        flash(t.get('flash_order_file_type', 'File type not allowed (pdf, xlsx, xls, csv, doc, docx, png, jpg).'), 'danger')
+    else:
+        purchase.order_file = _save_bom_file(f)
+        purchase.save()
+        flash(t.get('flash_order_file_saved', 'Order file uploaded.'), 'success')
+    return redirect(url_for('purchases.detail', id=purchase.id))
 
 
 @purchases_bp.route('/<id>/quick-status', methods=['POST'])

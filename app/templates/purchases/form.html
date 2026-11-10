@@ -113,6 +113,15 @@
                  accept=".pdf,.xlsx,.xls,.csv,.doc,.docx,.png,.jpg">
         </div>
 
+        <div class="col-12 col-md-6">
+          <label class="form-label fw-semibold">{{ t.get('purchase_col_order_file', 'Order output file') }}</label>
+          {% if is_edit and purchase.order_file %}
+          <div class="mb-1 small text-muted"><i class="bi bi-paperclip me-1"></i>{{ purchase.order_file }}</div>
+          {% endif %}
+          <input type="file" name="order_file" class="form-control"
+                 accept=".pdf,.xlsx,.xls,.csv,.doc,.docx,.png,.jpg">
+        </div>
+
         <div class="col-12">
           <label class="form-label fw-semibold">{{ t.get('purchase_col_notes', 'Notes') }}</label>
           <textarea name="notes" rows="3" maxlength="2000" class="form-control">{{ purchase.notes or '' if is_edit else (form_data.get('notes', '') if form_data else '') }}</textarea>
