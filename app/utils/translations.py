@@ -462,7 +462,8 @@ TRANSLATIONS = {
         'form_due_date': 'Due Date',
         'form_notes': 'Notes',
         'form_price_usd': 'Price USD ($)',
-        'form_price_nis': 'Price NIS (₪)',
+        'form_price_nis': 'Allocation price ₪ (incl. markup & VAT)',
+        'nis_cost': 'Cost', 'nis_rate': 'rate', 'nis_markup': 'markup', 'nis_vat': 'VAT',
         'form_stock_qty': 'Stock Qty',
         'form_save_asset': 'Save Asset',
         # Form labels — Dismantle
@@ -1328,7 +1329,8 @@ TRANSLATIONS = {
         'form_due_date': 'תאריך יעד',
         'form_notes': 'הערות',
         'form_price_usd': 'מחיר USD ($)',
-        'form_price_nis': 'מחיר NIS (₪)',
+        'form_price_nis': 'מחיר בהקצאה ₪ (כולל מקדם ומע"מ)',
+        'nis_cost': 'עלות', 'nis_rate': 'שער', 'nis_markup': 'מקדם', 'nis_vat': 'מע"מ',
         'form_stock_qty': 'כמות במחסן',
         'form_save_asset': 'שמור ציוד',
         # Form labels — Dismantle

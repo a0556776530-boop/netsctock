@@ -127,6 +127,9 @@
                      id="priceNisDisplay" style="cursor:default;">—</div>
                 {{ form.price_nis(type="hidden", id="priceNis") }}
               </div>
+              <div class="form-text" id="nisBreakdown"
+                   data-cost="{{ t.get('nis_cost', 'Cost') }}" data-rate="{{ t.get('nis_rate', 'rate') }}"
+                   data-markup="{{ t.get('nis_markup', 'markup') }}" data-vat="{{ t.get('nis_vat', 'VAT') }}"></div>
             </div>
 
             <!-- Stock Qty — read-only, updated via CSV import only -->
@@ -223,6 +226,14 @@
     const nis = Math.round(usd * USD_BASE * BINA * factor * VAT * 100) / 100;
     if (nisInput)   nisInput.value = Math.round(nis);
     if (nisDisplay) nisDisplay.textContent = nis.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    // Show how the number is built, so it is never a surprise
+    const bd = document.getElementById('nisBreakdown');
+    if (bd) {
+      const fmt = v => v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+      const rate = USD_BASE * BINA;
+      bd.textContent = bd.dataset.cost + ': \u20aa' + fmt(usd * rate) + ' (' + bd.dataset.rate + ' ' + rate.toFixed(4) + ')'
+        + '  \u00d7' + factor.toFixed(2) + ' ' + bd.dataset.markup + '  \u00d7' + VAT.toFixed(2) + ' ' + bd.dataset.vat;
+    }
   }
 
   // Format USD with commas in real-time as the user types
@@ -331,7 +342,7 @@
   }
   function note() {
     if (!help) return;
-    var sel = opts.filter(function (o) { return o.value === subSel.value; })[0];
+    var sel = opts.filter(function (o) { return o.value && o.value === subSel.value; })[0];
     if (sel && sel.type !== typeSel.value) {
       help.textContent = help.dataset.move.replace('{cat}', typeName[sel.type] || '');
     } else {
@@ -339,12 +350,12 @@
     }
   }
   typeSel.addEventListener('change', function () {
-    var sel = opts.filter(function (o) { return o.value === subSel.value; })[0];
+    var sel = opts.filter(function (o) { return o.value && o.value === subSel.value; })[0];
     if (sel && sel.type !== typeSel.value) subSel.value = '';
     rebuild();
   });
   subSel.addEventListener('change', function () {
-    var sel = opts.filter(function (o) { return o.value === subSel.value; })[0];
+    var sel = opts.filter(function (o) { return o.value && o.value === subSel.value; })[0];
     if (sel && sel.type && sel.type !== typeSel.value) { typeSel.value = sel.type; rebuild(); subSel.value = sel.value; if (help) help.textContent = help.dataset.move.replace('{cat}', typeName[sel.type] || ''); return; }
     note();
   });
