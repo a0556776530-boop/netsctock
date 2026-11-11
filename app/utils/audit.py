@@ -87,3 +87,48 @@ def audit(area, action, target='', details='', user=None):
             AuditLog.objects(at__lt=now - timedelta(days=AuditLog.RETENTION_DAYS)).delete()
     except Exception:
         pass
+
+
+AREA_ICONS = {
+    'inventory': 'bi-cpu', 'purchases': 'bi-bag', 'deliverables': 'bi-person-workspace',
+    'allocations': 'bi-clipboard2-data', 'pools': 'bi-wallet2', 'users': 'bi-people',
+    'settings': 'bi-gear', 'system': 'bi-hdd-stack',
+}
+AREA_COLORS = {
+    'inventory': '#0d6efd', 'purchases': '#7c3aed', 'deliverables': '#0891b2', 'allocations': '#198754',
+    'pools': '#b45309', 'users': '#475569', 'settings': '#dc2626', 'system': '#0f172a',
+}
+ACTION_ICONS = {'withdrawn': 'bi-check2-circle', 'issued': 'bi-box-seam', 'restore': 'bi-arrow-counterclockwise',
+                'delete': 'bi-trash3', 'import': 'bi-file-earmark-arrow-up', 'reset': 'bi-arrow-repeat'}
+FEED_SKIP = ('login', 'backup')
+
+
+def activity_feed(t, limit=None):
+    """The dashboard's 'Recent activity': everything from the activity log (except sign-ins
+    and backups), plus the older dashboard entries recorded before the log existed."""
+    from types import SimpleNamespace
+    from app.models.audit import AuditLog
+    from app.models.activity import ActivityLog
+    out = []
+    qs = AuditLog.objects(action__nin=FEED_SKIP).order_by('-at', '-id')
+    if limit:
+        qs = qs.limit(limit)
+    for e in qs:
+        label = t.get(f'feed_{e.area}_{e.action}') or (
+            t.get('area_' + (e.area or ''), e.area or '') + ' · ' + t.get('act_' + (e.action or ''), e.action or ''))
+        desc = e.target or ''
+        if e.details and e.action not in ('create',):
+            short = e.details if len(e.details) <= 90 else e.details[:87] + '...'
+            desc = f'{desc} · {short}' if desc else short
+        out.append(SimpleNamespace(
+            action_label=label, description=desc, performed_by=e.user_name, created_at=e.at,
+            action_icon=ACTION_ICONS.get(e.action, AREA_ICONS.get(e.area, 'bi-circle')),
+            action_color=AREA_COLORS.get(e.area, '#64748b')))
+    first = AuditLog.objects.order_by('at').only('at').first()
+    old = ActivityLog.objects(created_at__lt=first.at) if first else ActivityLog.objects
+    old = old.order_by('-created_at')
+    if limit:
+        old = old.limit(limit)
+    out.extend(old)
+    out.sort(key=lambda a: a.created_at or datetime.min, reverse=True)
+    return out[:limit] if limit else out

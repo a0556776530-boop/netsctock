@@ -150,12 +150,12 @@
     </form>
     {% endif %}
     {% endif %}
-    {% if estimate.status == 'withdrawn' %}
+    {% if estimate.status == 'withdrawn' or estimate.warehouse_status == 'completed' %}
     <form method="POST" action="{{ url_for('estimates.restore', id=estimate.id) }}"
-          onsubmit="return confirm('{{ t.confirm_restore_est }}')">
+          onsubmit="return confirm('{{ t.get('confirm_restore_any', 'Bring this allocation back to the active list?') }}')">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" class="btn btn-sm btn-outline-primary fw-semibold">
-        <i class="bi bi-arrow-counterclockwise me-1"></i>{{ t.btn_restore }}
+      <button type="submit" class="btn btn-sm btn-primary fw-semibold">
+        <i class="bi bi-arrow-counterclockwise me-1"></i>{{ t.get('btn_restore_active', 'Back to active allocations') }}
       </button>
     </form>
     {% endif %}
@@ -186,6 +186,8 @@
             <td>
               {% if estimate.status == 'withdrawn' %}
               <span class="badge bg-secondary">{{ t.get('status_withdrawn','Withdrawn') }}</span>
+              {% elif estimate.warehouse_status == 'completed' %}
+              <span class="badge bg-success">{{ t.get('status_issued','Issued') }}</span>
               {% else %}
               <span class="badge bg-success">{{ t.get('status_pending_wh','Pending') }}</span>
               {% endif %}
@@ -219,9 +221,28 @@
           </tr>
           {% if estimate.withdrawn_at %}
           <tr>
-            <td class="text-muted fw-semibold">{{ t.col_completed_at }}</td>
-            <td class="fw-semibold text-success" dir="ltr" style="text-align:left;">
-              <i class="bi bi-check2-circle me-1"></i>{{ estimate.withdrawn_at.strftime('%d %b %Y, %H:%M') }}
+            <td class="text-muted fw-semibold">{{ t.get('lbl_withdrawn_by', 'Withdrawn') }}</td>
+            <td class="fw-semibold text-success">
+              <i class="bi bi-check2-circle me-1"></i>{{ estimate.withdrawn_by or '—' }}
+              <span class="text-muted fw-normal" dir="ltr">· {{ estimate.withdrawn_at.strftime('%d/%m/%Y %H:%M') }}</span>
+            </td>
+          </tr>
+          {% endif %}
+          {% if estimate.warehouse_status == 'completed' %}
+          <tr>
+            <td class="text-muted fw-semibold">{{ t.get('lbl_issued_by', 'Issued') }}</td>
+            <td class="fw-semibold text-success">
+              <i class="bi bi-box-seam me-1"></i>{{ estimate.warehouse_completed_by or '—' }}
+              {% if estimate.warehouse_completed_at %}<span class="text-muted fw-normal" dir="ltr">· {{ estimate.warehouse_completed_at.strftime('%d/%m/%Y %H:%M') }}</span>{% endif %}
+            </td>
+          </tr>
+          {% endif %}
+          {% if estimate.restored_at %}
+          <tr>
+            <td class="text-muted fw-semibold">{{ t.get('lbl_restored_by', 'Restored') }}</td>
+            <td>
+              <i class="bi bi-arrow-counterclockwise me-1"></i>{{ estimate.restored_by or '—' }}
+              <span class="text-muted" dir="ltr">· {{ estimate.restored_at.strftime('%d/%m/%Y %H:%M') }}</span>
             </td>
           </tr>
           {% endif %}

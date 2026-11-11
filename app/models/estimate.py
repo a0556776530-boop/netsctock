@@ -52,6 +52,10 @@ class Estimate(me.Document):
     created_by         = me.ReferenceField('User')
     created_at         = me.DateTimeField(default=datetime.utcnow)
     withdrawn_at       = me.DateTimeField()
+    withdrawn_by       = me.StringField(max_length=100)
+    warehouse_completed_by = me.StringField(max_length=100)
+    restored_at        = me.DateTimeField()
+    restored_by        = me.StringField(max_length=100)
 
     pool  = me.ReferenceField('Pool', null=True)
     items = me.EmbeddedDocumentListField(EstimateItem)

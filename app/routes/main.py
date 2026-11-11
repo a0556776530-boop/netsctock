@@ -2,7 +2,7 @@ import types
 from datetime import date, timedelta, datetime
 from urllib.parse import urlparse
 
-from flask import Blueprint, render_template, jsonify, redirect, request, session, url_for, send_from_directory
+from flask import Blueprint, render_template, jsonify, redirect, request, session, url_for, send_from_directory, g
 import os as _os
 from flask_login import login_required, current_user
 from app.utils.cache import cache
@@ -292,8 +292,8 @@ def dashboard():
     user_photos = _user_photos()
 
     # ── Recent activity feed ────────────────────────────────────────────────
-    from app.models.activity import ActivityLog
-    recent_activity = list(ActivityLog.objects.limit(10))
+    from app.utils.audit import activity_feed
+    recent_activity = activity_feed(getattr(g, 't', {}), limit=12)
 
     return render_template('dashboard.html',
         total_assets=_d['total_assets'],
@@ -342,7 +342,8 @@ def export_activity():
         s = str(v) if v else ''
         return ("'" + s) if s and s[0] in ('=', '+', '-', '@', '\t', '\r') else s
 
-    for a in ActivityLog.objects.order_by('-created_at'):
+    from app.utils.audit import activity_feed
+    for a in activity_feed(getattr(g, 't', {})):
         ws.append([
             a.created_at.strftime('%d/%m/%Y %H:%M') if a.created_at else '',
             _safe(a.action_label),

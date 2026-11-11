@@ -398,6 +398,7 @@ def withdraw(id):
     estimate.status       = 'withdrawn'
     israel_tz = timezone(timedelta(hours=3))
     estimate.withdrawn_at = datetime.now(israel_tz).replace(tzinfo=None)
+    estimate.withdrawn_by = current_user.name
     estimate.save()
     _invalidate_list_cache()
     audit('allocations', 'withdrawn', _est_label(estimate), '')
@@ -414,13 +415,22 @@ def restore(id):
     if estimate.status != 'withdrawn' and estimate.warehouse_status != 'completed':
         flash('לא ניתן לשחזר הקצאה שאינה בארכיון.', 'warning')
         return redirect(url_for('estimates.detail', id=str(estimate.id)))
+    was = []
+    if estimate.status == 'withdrawn':
+        was.append(f"{getattr(g, 't', {}).get('lbl_withdrawn_by', 'Withdrawn by')} {estimate.withdrawn_by or '?'}")
+    if estimate.warehouse_status == 'completed':
+        was.append(f"{getattr(g, 't', {}).get('lbl_issued_by', 'Issued by')} {estimate.warehouse_completed_by or '?'}")
     estimate.status       = 'pending'
     estimate.withdrawn_at = None
+    estimate.withdrawn_by = None
     estimate.warehouse_status = 'pending'
     estimate.warehouse_completed_at = None
+    estimate.warehouse_completed_by = None
+    estimate.restored_at = datetime.now(timezone(timedelta(hours=3))).replace(tzinfo=None)
+    estimate.restored_by = current_user.name
     estimate.save()
     _invalidate_list_cache()
-    audit('allocations', 'restore', _est_label(estimate), '')
+    audit('allocations', 'restore', _est_label(estimate), '; '.join(was))
     flash(f'Assignment {estimate.allocation_number} restored to Pending.', 'success')
     return redirect(url_for('estimates.detail', id=str(estimate.id)))
 
@@ -578,6 +588,7 @@ def warehouse_complete(id):
     estimate = get_or_404(Estimate, id)
     estimate.warehouse_status = 'completed'
     estimate.warehouse_completed_at = datetime.now(timezone(timedelta(hours=3))).replace(tzinfo=None)
+    estimate.warehouse_completed_by = current_user.name
     estimate.save()
     _invalidate_list_cache()
     audit('allocations', 'issued', _est_label(estimate), 'warehouse completed')
