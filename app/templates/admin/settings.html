@@ -26,8 +26,8 @@
   .log-details { color:#475569; font-size:.85rem; max-width:520px; }
   .kv { display:flex; justify-content:space-between; padding:.55rem 0; border-bottom:1px solid #f1f5f9; font-size:.92rem; }
   .kv:last-child { border-bottom:0; }
-  .kv span:first-child { color:#64748b; }
-  .kv span:last-child { font-weight:600; font-family:var(--bs-font-monospace); direction:ltr; unicode-bidi:embed; }
+  .kv > span:first-child { color:#64748b; }
+  .kv > span:last-child { font-weight:600; font-family:var(--bs-font-monospace); direction:ltr; unicode-bidi:embed; }
   .about-hero { background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 60%,#0d6efd 100%); color:#fff; border-radius:1rem; padding:2.2rem 2rem; position:relative; overflow:hidden; }
   .about-hero::after { content:''; position:absolute; inset:auto -60px -80px auto; width:260px; height:260px; border-radius:50%; background:rgba(255,255,255,.06); }
   .about-hero .brand { font-size:2rem; font-weight:800; letter-spacing:.02em; }
@@ -255,7 +255,7 @@
         <div class="card-header"><p class="set-h"><i class="bi bi-database text-primary me-1"></i>{{ t.get('sys_db', 'Database') }}</p></div>
         <div class="card-body">
           <div class="kv"><span>{{ t.get('sys_db_status', 'Connection') }}</span>
-            <span>{% if status.db_ok %}<span class="badge bg-success">{{ t.get('sys_db_ok', 'OK') }}</span>{% else %}<span class="badge bg-danger">{{ t.get('sys_db_fail', 'Error') }}</span>{% endif %}</span></div>
+            <span>{% if status.db_ok %}<span class="badge bg-success" style="font-family:inherit;font-size:.8rem;">{{ t.get('sys_db_ok', 'OK') }}</span>{% else %}<span class="badge bg-danger" style="font-family:inherit;font-size:.8rem;">{{ t.get('sys_db_fail', 'Error') }}</span>{% endif %}</span></div>
           <div class="kv"><span>{{ t.get('sys_db_name', 'Database name') }}</span><span>{{ status.db_name or '—' }}</span></div>
           <div class="kv"><span>MongoDB</span><span>{{ status.mongo_version or '—' }}</span></div>
           {% if status.error %}<div class="alert alert-danger small mt-2 mb-0">{{ status.error }}</div>{% endif %}
@@ -289,30 +289,12 @@
   <div class="about-hero mb-4">
     <span class="ver">{{ version.version }}</span>
     <div class="brand">NetStock</div>
-    <div class="tag" dir="ltr" style="text-align:inherit;">Track. Optimize. Scale.</div>
+    <div class="tag"><span dir="ltr">Track. Optimize. Scale.</span></div>
     {% if credit.name.strip() %}
     <div class="by">{{ t.get('about_built_by', 'Designed & built by') }}</div>
     <div class="name">{{ credit.name }}</div>
     {% if credit.title.strip() %}<div class="role">{{ credit.title }}</div>{% endif %}
     {% endif %}
-  </div>
-  <div class="card set-card">
-    <div class="card-header"><p class="set-h"><i class="bi bi-pencil-square text-primary me-1"></i>{{ t.get('about_edit', 'Credit line') }}</p>
-      <p class="set-sub">{{ t.get('about_edit_desc', 'Shown at the bottom of every page and on the login screen.') }}</p></div>
-    <div class="card-body">
-      <form method="POST" action="{{ url_for('admin.save_credit') }}" class="row g-3">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="col-12 col-md-5">
-          <label class="form-label fw-semibold">{{ t.get('about_name', 'Name') }}</label>
-          <input type="text" name="builder_name" class="form-control" maxlength="80" value="{{ credit.name.strip() }}">
-        </div>
-        <div class="col-12 col-md-7">
-          <label class="form-label fw-semibold">{{ t.get('about_title', 'Title') }}</label>
-          <input type="text" name="builder_title" class="form-control" maxlength="120" value="{{ credit.title.strip() }}">
-        </div>
-        <div class="col-12"><button class="btn btn-primary px-4">{{ t.get('btn_save', 'Save') }}</button></div>
-      </form>
-    </div>
   </div>
   {% endif %}
 

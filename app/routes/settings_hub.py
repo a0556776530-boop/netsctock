@@ -20,17 +20,16 @@ RATE_FIELDS = [
     ('vat_factor', 1.0, 2.0),
 ]
 CREDIT_DEFAULT_NAME = 'צבי בלוי'
-CREDIT_DEFAULT_TITLE = 'מהנדס רשת · ספיר'
+CREDIT_DEFAULT_TITLE = 'צוות הנדסת רשת ספיר'
 
 AREAS = ['inventory', 'purchases', 'deliverables', 'allocations', 'pools', 'users', 'settings', 'system']
 LOG_PAGE = 50
 
 
 def credit():
-    return {
-        'name': AppSetting.get_str('builder_name', CREDIT_DEFAULT_NAME) or '',
-        'title': AppSetting.get_str('builder_title', CREDIT_DEFAULT_TITLE) or '',
-    }
+    """Fixed credit line - shown in the footer, on the login screen and in Settings > About.
+    Not editable from the UI on purpose."""
+    return {'name': CREDIT_DEFAULT_NAME, 'title': CREDIT_DEFAULT_TITLE}
 
 
 def version_info():
@@ -165,21 +164,6 @@ def register(bp):
         else:
             flash(t.get('flash_counter_invalid', 'Invalid value.'), 'danger')
         return redirect(url_for('admin.settings', tab='money'))
-
-    @bp.route('/settings/credit', methods=['POST'])
-    @login_required
-    def save_credit():
-        _need_super()
-        t = getattr(g, 't', {})
-        before = credit()
-        name = (request.form.get('builder_name') or '').strip()[:80]
-        title = (request.form.get('builder_title') or '').strip()[:120]
-        AppSetting.set('builder_name', name or ' ')
-        AppSetting.set('builder_title', title or ' ')
-        audit('settings', 'credit', t.get('settings_tab_about', 'About'),
-              diff(before, {'name': name, 'title': title}))
-        flash(t.get('flash_credit_saved', 'Saved.'), 'success')
-        return redirect(url_for('admin.settings', tab='about'))
 
     @bp.route('/settings/backup')
     @login_required
