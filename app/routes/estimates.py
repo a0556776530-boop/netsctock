@@ -157,10 +157,13 @@ def list_budget_estimates():
 @estimates_bp.route('/history')
 @login_required
 def history():
-    qs = Estimate.objects(status='withdrawn')
+    issued = Q(record_type__ne='estimate') & Q(warehouse_status='completed') & Q(status__ne='withdrawn')
+    qs = Estimate.objects(Q(status='withdrawn') | issued)
     if not current_user.is_super_admin:
         qs = qs.filter(record_type__ne='estimate')
-    estimates = list(qs.order_by('-created_at'))
+    estimates = list(qs)
+    # newest closing first (withdrawn date, or the date the warehouse issued it)
+    estimates.sort(key=lambda e: e.withdrawn_at or e.warehouse_completed_at or e.created_at or datetime.min, reverse=True)
     return render_template('estimates/history.html', estimates=estimates)
 
 
@@ -179,9 +182,19 @@ def check_allocation():
             qs = qs.filter(id__ne=ObjectId(exclude_id))
         except (InvalidId, Exception):
             pass
-    conflict = qs.only('task_name').first()
+    conflict = qs.only('task_name', 'status', 'record_type', 'warehouse_status').first()
     if conflict:
-        return jsonify(exists=True, task_name=conflict.task_name)
+        t = getattr(g, 't', {})
+        if conflict.status == 'withdrawn':
+            where = t.get('alloc_where_withdrawn', 'withdrawn - in History')
+        elif conflict.warehouse_status == 'completed':
+            where = t.get('alloc_where_issued', 'issued by the warehouse - in History')
+        elif conflict.record_type == 'estimate':
+            where = t.get('alloc_where_estimate', 'a price estimate')
+        else:
+            where = t.get('alloc_where_active', 'active allocation')
+        return jsonify(exists=True, task_name=conflict.task_name, where=where,
+                       url=url_for('estimates.detail', id=str(conflict.id)))
     return jsonify(exists=False)
 
 
@@ -398,11 +411,13 @@ def restore(id):
     if not current_user.can_edit:
         abort(403)
     estimate = get_or_404(Estimate, id)
-    if estimate.status != 'withdrawn':
+    if estimate.status != 'withdrawn' and estimate.warehouse_status != 'completed':
         flash('לא ניתן לשחזר הקצאה שאינה בארכיון.', 'warning')
         return redirect(url_for('estimates.detail', id=str(estimate.id)))
     estimate.status       = 'pending'
     estimate.withdrawn_at = None
+    estimate.warehouse_status = 'pending'
+    estimate.warehouse_completed_at = None
     estimate.save()
     _invalidate_list_cache()
     audit('allocations', 'restore', _est_label(estimate), '')

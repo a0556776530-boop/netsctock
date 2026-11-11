@@ -387,7 +387,7 @@
           .then(function (data) {
             if (data.exists) {
               allocMsg.textContent =
-                'Allocation number ' + num + ' is already assigned to "' + data.task_name + '".';
+                'Allocation number ' + num + ' is already assigned to "' + data.task_name + '"' + (data.where ? ' (' + data.where + ')' : '') + '.';
               allocError.classList.remove('d-none');
               allocInput.classList.add('is-invalid');
               if (submitBtn) submitBtn.disabled = true;

@@ -30,6 +30,7 @@
           <th>{{ t.col_requester }}</th>
           <th>{{ t.col_project }}</th>
           <th>{{ t.col_date }}</th>
+          <th>{{ t.get('col_status', 'Status') }}</th>
           <th>{{ t.col_completed_at }}</th>
           <th class="text-end">{{ t.col_total_ils }}</th>
           <th></th>
@@ -53,10 +54,18 @@
           </td>
           <td class="small text-muted">{{ e.project_name or '—' }}</td>
           <td class="small">{{ e.created_date.strftime('%d %b %Y') }}</td>
-          <td class="small {% if e.withdrawn_at %}text-success fw-semibold{% else %}text-muted{% endif %}"
+          <td>
+            {% if e.status == 'withdrawn' %}
+            <span class="badge bg-secondary">{{ t.get('status_withdrawn', 'Withdrawn') }}</span>
+            {% else %}
+            <span class="badge bg-success">{{ t.get('status_issued', 'Issued') }}</span>
+            {% endif %}
+          </td>
+          {% set closed_at = e.withdrawn_at if e.status == 'withdrawn' else e.warehouse_completed_at %}
+          <td class="small {% if closed_at %}text-success fw-semibold{% else %}text-muted{% endif %}"
               dir="ltr" style="text-align:left;">
-            {% if e.withdrawn_at %}
-            <i class="bi bi-check2-circle me-1"></i>{{ e.withdrawn_at.strftime('%d %b %Y, %H:%M') }}
+            {% if closed_at %}
+            <i class="bi bi-check2-circle me-1"></i>{{ closed_at.strftime('%d %b %Y, %H:%M') }}
             {% else %}—{% endif %}
           </td>
           <td class="text-end font-monospace fw-semibold text-muted">{{ e.formatted_total }}</td>
@@ -89,7 +98,7 @@
         </tr>
         {% else %}
         <tr>
-          <td colspan="8" class="text-center text-muted py-5">
+          <td colspan="9" class="text-center text-muted py-5">
             <i class="bi bi-clock-history fs-3 d-block mb-2"></i>
             {{ t.no_withdrawn }}
           </td>
@@ -117,7 +126,7 @@ function filterTable(q) {
   if (!noResult) {
     noResult = document.createElement('tr');
     noResult.id = 'noResultRow';
-    noResult.innerHTML = '<td colspan="8" class="text-center text-muted py-4 small">{{ t.no_assignments_match }}</td>';
+    noResult.innerHTML = '<td colspan="9" class="text-center text-muted py-4 small">{{ t.no_assignments_match }}</td>';
     document.querySelector('#estimatesTable tbody').appendChild(noResult);
   }
   noResult.style.display = (q && visible === 0) ? '' : 'none';

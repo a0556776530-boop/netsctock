@@ -295,6 +295,12 @@ TRANSLATIONS = {
         'pool_balance_label':       'Balance:',
         # ── Estimate status labels ────────────────────────────────────────────
         'status_withdrawn':         'Withdrawn',
+        'status_issued': 'Issued',
+        'col_status': 'Status',
+        'alloc_where_withdrawn': 'withdrawn - see History',
+        'alloc_where_issued': 'issued by the warehouse - see History',
+        'alloc_where_estimate': 'a price estimate',
+        'alloc_where_active': 'active allocation',
         'status_pending_wh':        'Pending',
         # ── Asset form / pool form ────────────────────────────────────────────
         'qty_csv_only_hint':        'Updated via CSV import only',
@@ -1127,6 +1133,12 @@ TRANSLATIONS = {
         'pool_balance_label':       'יתרה:',
         # ── Estimate status labels ────────────────────────────────────────────
         'status_withdrawn':         'נמשך',
+        'status_issued': 'נופק',
+        'col_status': 'סטטוס',
+        'alloc_where_withdrawn': 'נמשכה - נמצאת בהיסטוריה',
+        'alloc_where_issued': 'נופקה ע"י המחסן - נמצאת בהיסטוריה',
+        'alloc_where_estimate': 'הצעת מחיר',
+        'alloc_where_active': 'הקצאה פעילה',
         'status_pending_wh':        'ממתין',
         # ── Asset form / pool form ────────────────────────────────────────────
         'qty_csv_only_hint':        'מתעדכן דרך ייבוא CSV בלבד',
