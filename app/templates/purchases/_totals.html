@@ -6,7 +6,7 @@
              border-inline-start:5px solid #198754; border-radius:.6rem; padding:.55rem 1rem; margin-bottom:.9rem; }
   .tot-title { font-weight:700; color:#14532d; }
   .tot-chip { display:inline-flex; align-items:baseline; gap:.45rem; background:#eefaf3; border:1px solid #cfe9d9; border-radius:999px; padding:.15rem .8rem; }
-  .tot-chip .c { font-size:.78rem; color:#4b5563; }
+  .tot-chip .c { font-size:1rem; font-weight:700; color:#374151; unicode-bidi:plaintext; }
   .tot-chip .v { font-family:var(--bs-font-monospace, monospace); font-weight:700; font-size:1.02rem; color:#146c43; }
   .tot-zero { color:#6b7280; font-size:.9rem; }
   .tot-cancel { flex-basis:100%; font-size:.8rem; color:#6b7280; }
@@ -20,11 +20,8 @@
 <script>
 (function () {
   var SEL = {{ totals_rows|tojson }};
-  var NAMES = {
-    'ILS': {{ t.get('purchase_currency_ils', 'ILS')|tojson }},
-    'USD Aid': {{ t.get('purchase_currency_usd_aid', 'USD Aid')|tojson }},
-    'USD Cash': {{ t.get('purchase_currency_usd_cash', 'USD Cash')|tojson }}
-  };
+  var AID = {{ t.get('totals_aid_suffix', 'Aid')|tojson }};
+  var NAMES = { 'ILS': '₪', 'USD Cash': '$', 'USD Aid': '$ (' + AID + ')' };
   var CANCEL = {{ cancelled_status|tojson }};
   var ORDER = ['ILS', 'USD Aid', 'USD Cash'];
   var LBL_NONE = {{ t.get('totals_none', 'No amounts to sum')|tojson }};
