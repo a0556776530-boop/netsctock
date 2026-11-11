@@ -12,9 +12,18 @@ FIXED_RATE: float = USD_BASE_RATE
 
 
 def get_usd_to_nis() -> float:
-    return USD_BASE_RATE
+    """The USD base rate set in Settings > Money & rates (falls back to the default)."""
+    try:
+        from app.models.settings import AppSetting
+        return float(AppSetting.get('usd_base_rate') or USD_BASE_RATE)
+    except Exception:
+        return USD_BASE_RATE
 
 
 def effective_rate() -> float:
     """Combined USD base rate × Bina factor — used for NIS calculations."""
-    return USD_BASE_RATE * BINA_FACTOR
+    try:
+        from app.models.settings import AppSetting
+        return float(AppSetting.get('usd_base_rate') or USD_BASE_RATE) * float(AppSetting.get('bina_factor') or BINA_FACTOR)
+    except Exception:
+        return USD_BASE_RATE * BINA_FACTOR

@@ -19,6 +19,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app/ ./app/
 COPY wsgi.py .
 
+# Shown in Settings > Version & backup. Pass them at build time:
+#   docker build --build-arg APP_VERSION=<tag> --build-arg BUILD_DATE=<yyyy-mm-dd> -t netstock:<tag> .
+ARG APP_VERSION=dev
+ARG BUILD_DATE=
+ENV APP_VERSION=${APP_VERSION} BUILD_DATE=${BUILD_DATE}
+
 # Local-disk upload path used by the purchases BOM feature (app/routes/purchases.py).
 # Mount a volume here in Kubernetes if uploads must survive pod restarts/rescheduling.
 RUN mkdir -p /app/app/uploads/bom

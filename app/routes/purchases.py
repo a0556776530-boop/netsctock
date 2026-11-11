@@ -10,6 +10,7 @@ from app import cache
 from app.models.purchase import Purchase, PurchaseItem, STATUSES, ACTIVE_STATUSES, MANUAL_STATUSES, CURRENCIES, STATUS_COLORS
 from app.models.asset import Asset
 from app.utils.mongo_helpers import get_or_404
+from app.utils.audit import audit, diff, summary
 
 purchases_bp = Blueprint('purchases', __name__, url_prefix='/purchases')
 
@@ -81,6 +82,13 @@ def _parse_items(form, assets_by_id):
             continue
         items.append(PurchaseItem(asset=asset, quantity=q))
     return items
+
+
+def _po_snapshot(p):
+    return {'Name': p.name, 'Status': p.status, 'Amount': p.amount, 'Currency': p.currency, 'EMF': p.emf,
+            'Requirement': p.requirement, 'Order': p.order, 'Estimate no.': p.estimate_number,
+            'BOM file': p.bom_file, 'Order file': p.order_file, 'Notes': p.notes,
+            'Items': len(p.items or [])}
 
 
 def _parse_amount(val):
@@ -222,6 +230,7 @@ def new_purchase():
             )
             p.save()
             _invalidate_purchases_cache()
+            audit('purchases', 'create', p.name, summary(_po_snapshot(p)))
             flash(t.get('flash_purchase_created', 'Purchase created successfully.'), 'success')
             return redirect(url_for('purchases.list_purchases') + '?status=all')
 
@@ -299,6 +308,7 @@ def edit(id):
         if not name:
             flash(t.get('flash_name_required', 'Task name is required.'), 'danger')
             return redirect(url_for('purchases.edit', id=purchase.id))
+        _before = _po_snapshot(purchase)
         purchase.name            = name
         purchase.bom_date        = _parse_date(request.form.get('bom_date'))
         purchase.estimate_number = request.form.get('estimate_number', '').strip() or None
@@ -343,6 +353,9 @@ def edit(id):
                 )
             flash('ההזמנה בוטלה.', 'warning')
 
+        _ch = diff(_before, _po_snapshot(purchase))
+        if _ch:
+            audit('purchases', 'update', purchase.name, _ch)
         flash(t.get('flash_purchase_updated', 'Purchase updated successfully.'), 'success')
         return redirect(url_for('purchases.detail', id=purchase.id))
 
@@ -364,6 +377,7 @@ def order_file(id):
     if request.form.get('remove') == '1':
         purchase.order_file = None
         purchase.save()
+        audit('purchases', 'update', purchase.name, 'order file removed')
         flash(t.get('flash_order_file_removed', 'Order file removed.'), 'info')
         return redirect(url_for('purchases.detail', id=purchase.id))
     f = request.files.get('order_file')
@@ -374,6 +388,7 @@ def order_file(id):
     else:
         purchase.order_file = _save_bom_file(f)
         purchase.save()
+        audit('purchases', 'update', purchase.name, 'order file: ' + (purchase.order_file or ''))
         flash(t.get('flash_order_file_saved', 'Order file uploaded.'), 'success')
     return redirect(url_for('purchases.detail', id=purchase.id))
 
@@ -416,6 +431,8 @@ def quick_status(id):
 
     key = 'purchase_status_' + new_status.lower().replace(' ', '_')
     label = t.get(key, new_status)
+    if old_status != new_status:
+        audit('purchases', 'status', purchase.name, f'{old_status} → {new_status}')
     return jsonify({'ok': True, 'status': new_status, 'color': STATUS_COLORS.get(new_status, 'secondary'), 'label': label})
 
 
@@ -431,6 +448,7 @@ def delete(id):
 
     purchase.delete()
     _invalidate_purchases_cache()
+    audit('purchases', 'delete', purchase.name, f'status: {purchase.status}')
     flash(t.get('flash_purchase_deleted', 'Purchase deleted.'), 'warning')
 
     # Route back to history if the purchase was in the history list
@@ -503,6 +521,7 @@ def verify(id):
 
     purchase.save()
     _invalidate_purchases_cache()
+    audit('purchases', 'receive', purchase.name, f'{fully_done}/{total} lines fully received; status: {purchase.status}')
 
     skey  = 'purchase_status_' + purchase.status.lower().replace(' ', '_')
     label = t.get(skey, purchase.status)
@@ -559,11 +578,13 @@ def receive(id):
         purchase.status = 'Order Received in Warehouse'
         if not purchase.received_at:
             purchase.received_at = datetime.utcnow()
+        audit('purchases', 'receive', purchase.name, 'all items received')
         flash(t.get('flash_all_items_received', 'All items received — order completed!'), 'success')
     elif any_received_total > 0:
         purchase.status = 'Partial Delivery'
         received_units = sum(i.received_qty or 0 for i in active_items)
         total_units    = sum(i.quantity or 0 for i in active_items)
+        audit('purchases', 'receive', purchase.name, f'{received_units}/{total_units} units received')
         flash(t.get('flash_partial_receipt', 'Receipt updated — {received} of {total} units received.').format(received=received_units, total=total_units), 'info')
     elif not any_received:
         flash(t.get('flash_no_quantities_entered', 'No quantities were entered.'), 'warning')

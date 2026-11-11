@@ -37,6 +37,20 @@ class AppSetting(me.Document):
         return val
 
     @classmethod
+    def get_str(cls, key, default=''):
+        """Text settings (e.g. the credit line). Same 60s cache as get()."""
+        ck = 's:' + key
+        now = time.time()
+        if ck in _cache:
+            val, exp = _cache[ck]
+            if now < exp:
+                return val
+        row = cls.objects(key=key).first()
+        val = row.value if row else default
+        _cache[ck] = (val, now + _TTL)
+        return val
+
+    @classmethod
     def set(cls, key, value):
         row = cls.objects(key=key).first()
         if row:
@@ -45,6 +59,7 @@ class AppSetting(me.Document):
         else:
             cls(key=key, value=str(value)).save()
         _cache.pop(key, None)  # invalidate
+        _cache.pop('s:' + key, None)
 
     @classmethod
     def all_as_dict(cls):

@@ -115,7 +115,17 @@ def create_app(config_class=Config):
             'lang': getattr(g, 'lang', 'en'),
             'dir_html': getattr(g, 'dir_html', 'ltr'),
             't': getattr(g, 't', TRANSLATIONS['en']),
+            'site_credit': _site_credit(),
         }
+
+    def _site_credit():
+        try:
+            from .routes.settings_hub import credit, version_info
+            c = credit()
+            c['version'] = version_info()['version']
+            return c
+        except Exception:
+            return {'name': '', 'title': '', 'version': ''}
 
     from .seed import register_commands
     register_commands(app)

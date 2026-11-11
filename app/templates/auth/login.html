@@ -63,7 +63,9 @@
     Secured &middot; Encrypted &middot; HTTPS
   </div>
 
-  <p class="login-footer">NetStock &copy; {{ now.year }}</p>
+  <p class="login-footer">NetStock &copy; {{ now.year }}
+    {% if site_credit.name and site_credit.name.strip() %}<br><span style="opacity:.85;">{{ t.get('footer_built_by', 'Designed & built by') }} <strong>{{ site_credit.name }}</strong>{% if site_credit.title and site_credit.title.strip() %} &middot; {{ site_credit.title }}{% endif %}</span>{% endif %}
+  </p>
 </div>
 {% endblock %}
 

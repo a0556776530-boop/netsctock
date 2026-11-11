@@ -125,14 +125,21 @@ def save_settings():
         return jsonify({'ok': False, 'error': 'Forbidden'}), 403
     from app.models.settings import AppSetting
     data = request.get_json(silent=True) or {}
+    changes = []
     for key in ('maintenance_factor', 'usd_base_rate', 'bina_factor', 'vat_factor'):
         if key in data:
             try:
                 val = float(data[key])
                 if val > 0:
+                    old = float(AppSetting.get(key))
                     AppSetting.set(key, val)
+                    if abs(old - val) > 1e-9:
+                        changes.append(f'{key}: {old:g} \u2192 {val:g}')
             except (ValueError, TypeError):
                 pass
+    if changes:
+        from app.utils.audit import audit
+        audit('settings', 'rates', 'inventory page', '; '.join(changes))
     return jsonify({'ok': True})
 
 

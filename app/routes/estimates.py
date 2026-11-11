@@ -16,6 +16,7 @@ from mongoengine.errors import NotUniqueError
 from flask_login import login_required, current_user
 
 from app.models.estimate import Estimate, EstimateItem
+from app.utils.audit import audit, diff
 from app.models.asset import Asset
 from app.models.pool import Pool, PoolTransaction
 from app.models.settings import AppSetting
@@ -30,6 +31,18 @@ _LIST_FIELDS = (
     'created_date', 'valid_until', 'total_nis', 'total_usd',
     'status', 'record_type', 'warehouse_status',
 )
+
+def _est_label(e):
+    num = f'#{e.allocation_number} ' if e.allocation_number else ''
+    return f'{num}{e.task_name}'
+
+
+def _est_snap(e):
+    return {'Name': e.task_name, 'Project': e.project_name, 'Number': e.allocation_number,
+            'Items': sum(i.quantity or 0 for i in (e.items or [])), 'Total USD': e.total_usd,
+            'Total NIS': e.total_nis, 'Warehouse notes': e.warehouse_notes,
+            'Pool': getattr(e.pool, 'name', None) if e.pool else None}
+
 
 def _invalidate_list_cache():
     cache.delete('est_list_pending')
@@ -325,6 +338,8 @@ def new_estimate():
         if suggested and next_num == suggested:
             AppSetting.set('alloc_counter', next_num)
 
+        audit('allocations', 'create', _est_label(estimate),
+              f"{'estimate' if record_type == 'estimate' else 'allocation'}; {len(estimate.items)} lines; total ${estimate.total_usd or 0:,.2f}")
         flash(f'Estimate "{task_name}" saved successfully.', 'success')
         if record_type == 'estimate':
             return redirect(url_for('estimates.list_budget_estimates'))
@@ -372,6 +387,7 @@ def withdraw(id):
     estimate.withdrawn_at = datetime.now(israel_tz).replace(tzinfo=None)
     estimate.save()
     _invalidate_list_cache()
+    audit('allocations', 'withdrawn', _est_label(estimate), '')
     flash(f'Assignment {estimate.allocation_number} marked as ongoing and moved to History.', 'success')
     return redirect(url_for('estimates.detail', id=str(estimate.id)))
 
@@ -389,6 +405,7 @@ def restore(id):
     estimate.withdrawn_at = None
     estimate.save()
     _invalidate_list_cache()
+    audit('allocations', 'restore', _est_label(estimate), '')
     flash(f'Assignment {estimate.allocation_number} restored to Pending.', 'success')
     return redirect(url_for('estimates.detail', id=str(estimate.id)))
 
@@ -403,6 +420,7 @@ def edit(id):
     vat_factor = float(AppSetting.get('vat_factor') or 1.18)
 
     if request.method == 'POST':
+        _before = _est_snap(estimate)
         task_name    = (request.form.get('task_name') or '').strip()
         project_name = (request.form.get('project_name') or '').strip()
         items_raw    = request.form.get('items_json', '[]')
@@ -468,6 +486,9 @@ def edit(id):
                 flash('מספר הקצאה נתפס במקביל. נסה שוב.', 'danger')
                 return redirect(url_for('estimates.edit', id=str(estimate.id)))
         _invalidate_list_cache()
+        _ch = diff(_before, _est_snap(estimate))
+        if _ch:
+            audit('allocations', 'update', _est_label(estimate), _ch)
         flash('Estimate updated successfully.', 'success')
         return redirect(url_for('estimates.detail', id=str(estimate.id)))
 
@@ -544,6 +565,7 @@ def warehouse_complete(id):
     estimate.warehouse_completed_at = datetime.now(timezone(timedelta(hours=3))).replace(tzinfo=None)
     estimate.save()
     _invalidate_list_cache()
+    audit('allocations', 'issued', _est_label(estimate), 'warehouse completed')
     flash('ההזמנה סומנה כבוצעה ועברה להיסטוריה.', 'success')
     return redirect(url_for('estimates.list_estimates'))
 
@@ -568,6 +590,7 @@ def convert_to_allocation(id):
     estimate.record_type = 'allocation'
     estimate.save()
     _invalidate_list_cache()
+    audit('allocations', 'convert', _est_label(estimate), 'estimate → allocation')
     flash(f'Estimate "{estimate.task_name}" transferred to allocations list.', 'success')
     return redirect(url_for('estimates.list_estimates'))
 
@@ -579,6 +602,7 @@ def delete(id):
         abort(403)
     estimate = get_or_404(Estimate, id)
     name = estimate.task_name
+    audit('allocations', 'delete', _est_label(estimate), f'total ${estimate.total_usd or 0:,.2f}')
     estimate.delete()
     _invalidate_list_cache()
     flash(f'Estimate "{name}" deleted.', 'info')

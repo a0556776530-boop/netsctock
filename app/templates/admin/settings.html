@@ -3,124 +3,355 @@
 {% block page_title %}{{ t.settings_page_title }}{% endblock %}
 
 {% block content %}
-<div class="card border-0 shadow-sm">
-  <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
-    <span class="fw-semibold">{{ t.nav_users }}</span>
-    <a href="{{ url_for('admin.new_user') }}" class="btn btn-sm btn-primary">
-      <i class="bi bi-person-plus me-1"></i>{{ t.form_create_user }}
-    </a>
-  </div>
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
-        <tr>
-          <th>{{ t.col_name }}</th>
-          <th style="min-width:160px">{{ t.col_role }}</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for user in users %}
-        <tr>
-          <td class="fw-semibold">
-            {{ user.name }}
-            {% if user.id == current_user.id %}
-            <span class="badge bg-secondary bg-opacity-15 text-secondary ms-1 small">{{ t.you_badge }}</span>
-            {% endif %}
-          </td>
-          <td>
-            {% if user.id == current_user.id %}
-              <div class="d-flex align-items-center gap-2">
-                {% if user.role == 'admin' %}
-                <div class="role-avatar-sm role-admin"><i class="bi bi-crown-fill"></i></div>
-                <span class="small fw-medium">{{ t.role_admin }}</span>
-                {% elif user.role == 'warehouse' %}
-                <div class="role-avatar-sm role-tech"><i class="bi bi-box-seam-fill"></i></div>
-                <span class="small fw-medium">{{ t.role_warehouse }}</span>
-                {% else %}
-                <div class="role-avatar-sm role-viewer"><i class="bi bi-eye-fill"></i></div>
-                <span class="small fw-medium">{{ t.role_viewer }}</span>
-                {% endif %}
-              </div>
-            {% else %}
-            <select class="form-select form-select-sm role-select"
-                    data-user-id="{{ user.id }}"
-                    style="max-width:150px">
-              <option value="admin"      {% if user.role == 'admin' %}selected{% endif %}>{{ t.role_admin }}</option>
+<style>
+  .set-nav { position:sticky; top:1rem; }
+  .set-nav a { display:flex; align-items:center; gap:.6rem; padding:.65rem .9rem; border-radius:.6rem; color:#334155; text-decoration:none; font-weight:600; margin-bottom:.25rem; }
+  .set-nav a i { font-size:1.1rem; opacity:.8; }
+  .set-nav a:hover { background:#f1f5f9; }
+  .set-nav a.active { background:#0d6efd; color:#fff; box-shadow:0 4px 12px rgba(13,110,253,.25); }
+  .set-nav a .sub { display:block; font-weight:400; font-size:.75rem; opacity:.75; }
+  .set-card { border:0; border-radius:.8rem; box-shadow:0 1px 3px rgba(15,23,42,.08), 0 1px 2px rgba(15,23,42,.04); }
+  .set-card .card-header { background:#fff; border-bottom:1px solid #eef2f7; padding:1rem 1.25rem; border-radius:.8rem .8rem 0 0; }
+  .set-h { font-weight:700; font-size:1.02rem; margin:0; }
+  .set-sub { color:#64748b; font-size:.85rem; margin:.15rem 0 0; }
+  .rate-input .form-control { font-family:var(--bs-font-monospace); font-weight:600; }
+  .calc { background:#f8fafc; border:1px solid #e2e8f0; border-radius:.7rem; padding:1rem 1.1rem; }
+  .calc-row { display:flex; justify-content:space-between; gap:1rem; padding:.3rem 0; font-size:.9rem; color:#475569; }
+  .calc-row b { font-family:var(--bs-font-monospace); color:#0f172a; direction:ltr; unicode-bidi:embed; }
+  .calc-total { border-top:2px dashed #cbd5e1; margin-top:.4rem; padding-top:.6rem; font-size:1.05rem; color:#0f172a; font-weight:700; }
+  .calc-total b { color:#198754; font-size:1.25rem; }
+  .eff { display:inline-flex; gap:.4rem; align-items:baseline; background:#eef6ff; border:1px solid #cfe2ff; color:#0b5ed7; border-radius:999px; padding:.2rem .8rem; font-size:.85rem; }
+  .eff b { font-family:var(--bs-font-monospace); }
+  .log-area { font-size:.72rem; font-weight:700; border-radius:999px; padding:.15rem .55rem; color:#fff; white-space:nowrap; }
+  .log-details { color:#475569; font-size:.85rem; max-width:520px; }
+  .kv { display:flex; justify-content:space-between; padding:.55rem 0; border-bottom:1px solid #f1f5f9; font-size:.92rem; }
+  .kv:last-child { border-bottom:0; }
+  .kv span:first-child { color:#64748b; }
+  .kv span:last-child { font-weight:600; font-family:var(--bs-font-monospace); direction:ltr; unicode-bidi:embed; }
+  .about-hero { background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 60%,#0d6efd 100%); color:#fff; border-radius:1rem; padding:2.2rem 2rem; position:relative; overflow:hidden; }
+  .about-hero::after { content:''; position:absolute; inset:auto -60px -80px auto; width:260px; height:260px; border-radius:50%; background:rgba(255,255,255,.06); }
+  .about-hero .brand { font-size:2rem; font-weight:800; letter-spacing:.02em; }
+  .about-hero .tag { opacity:.75; font-size:.9rem; }
+  .about-hero .by { margin-top:1.6rem; font-size:.8rem; text-transform:uppercase; letter-spacing:.12em; opacity:.7; }
+  .about-hero .name { font-size:1.6rem; font-weight:700; margin-top:.2rem; }
+  .about-hero .role { opacity:.85; }
+  .about-hero .ver { position:absolute; top:1.2rem; inset-inline-end:1.4rem; background:rgba(255,255,255,.15); border-radius:999px; padding:.2rem .8rem; font-size:.78rem; font-family:var(--bs-font-monospace); direction:ltr; }
+</style>
 
-              <option value="viewer"     {% if user.role == 'viewer' %}selected{% endif %}>{{ t.role_viewer }}</option>
-              <option value="warehouse"  {% if user.role == 'warehouse' %}selected{% endif %}>{{ t.role_warehouse }}</option>
-            </select>
-            {% endif %}
-          </td>
-          <td class="text-end">
-            {% if user.id != current_user.id %}
-            <a href="{{ url_for('admin.edit_user', id=user.id) }}"
-               class="btn btn-sm btn-outline-secondary" title="{{ t.btn_edit }}">
-              <i class="bi bi-pencil"></i>
-            </a>
-            <form method="POST" action="{{ url_for('admin.delete_user', id=user.id) }}" class="d-inline"
-                  onsubmit="return confirm('{{ t.confirm_delete_user.format(name=user.name) }}')">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button type="submit" class="btn btn-sm btn-outline-danger" title="{{ t.action_delete }}">
-                <i class="bi bi-trash"></i>
-              </button>
-            </form>
-            {% endif %}
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+{% set AREA_COLORS = {'inventory':'#0d6efd','purchases':'#7c3aed','deliverables':'#0891b2','allocations':'#198754','pools':'#b45309','users':'#475569','settings':'#dc2626','system':'#0f172a'} %}
+
+<div class="row g-4">
+  <!-- side navigation -->
+  <div class="col-12 col-lg-3">
+    <nav class="set-nav">
+      <a href="{{ url_for('admin.settings', tab='money') }}" class="{{ 'active' if tab == 'money' }}">
+        <i class="bi bi-currency-exchange"></i><span>{{ t.get('settings_tab_money', 'Money & rates') }}<span class="sub">{{ t.get('settings_tab_money_sub', 'Dollar rate, VAT, markup, numbering') }}</span></span></a>
+      <a href="{{ url_for('admin.settings', tab='log') }}" class="{{ 'active' if tab == 'log' }}">
+        <i class="bi bi-journal-text"></i><span>{{ t.get('settings_tab_log', 'Activity log') }}<span class="sub">{{ t.get('settings_tab_log_sub', 'Who did what, and when') }}</span></span></a>
+      <a href="{{ url_for('admin.settings', tab='system') }}" class="{{ 'active' if tab == 'system' }}">
+        <i class="bi bi-hdd-stack"></i><span>{{ t.get('settings_tab_system', 'Version & backup') }}<span class="sub">{{ t.get('settings_tab_system_sub', 'Installed version, database, backup') }}</span></span></a>
+      <a href="{{ url_for('admin.settings', tab='about') }}" class="{{ 'active' if tab == 'about' }}">
+        <i class="bi bi-info-circle"></i><span>{{ t.get('settings_tab_about', 'About') }}<span class="sub">{{ t.get('settings_tab_about_sub', 'About the system') }}</span></span></a>
+    </nav>
   </div>
-</div>
-<!-- ── Allocation Counter ──────────────────────────────────────────── -->
-<div class="card border-0 shadow-sm mt-4">
-  <div class="card-header bg-white py-3">
-    <span class="fw-semibold"><i class="bi bi-hash me-1 text-primary"></i>{{ t.get('settings_counter_title','Allocation Number Counter') }}</span>
-  </div>
-  <div class="card-body">
-    <p class="text-muted small mb-3">
-      {{ t.get('settings_counter_desc','The counter determines the next proposed allocation number. Manual edits in the form do not advance it.') }}
-      {{ t.get('settings_counter_current','Current value:') }} <strong class="font-monospace">{{ alloc_counter }}</strong>
-      &nbsp;→ {{ t.get('settings_counter_next','Next suggestion will be') }} <strong class="font-monospace text-primary">{{ alloc_counter + 1 }}</strong>
-    </p>
-    <form method="POST" action="{{ url_for('admin.set_alloc_counter') }}" class="d-flex gap-2 align-items-end" style="max-width:340px;">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <div class="flex-grow-1">
-        <label class="form-label small fw-semibold mb-1">{{ t.get('settings_counter_set','Set Counter to:') }}</label>
-        <input type="number" name="alloc_counter" class="form-control font-monospace"
-               min="1" step="1" value="{{ alloc_counter }}" required>
+
+  <div class="col-12 col-lg-9">
+
+  {# ════════════════════════════ MONEY & RATES ════════════════════════════ #}
+  {% if tab == 'money' %}
+  <div class="card set-card mb-4">
+    <div class="card-header d-flex justify-content-between align-items-start flex-wrap gap-2">
+      <div>
+        <p class="set-h"><i class="bi bi-currency-exchange text-primary me-1"></i>{{ t.get('settings_tab_money', 'Money & rates') }}</p>
+        <p class="set-sub">{{ t.get('rates_intro', 'These values set every price in new allocations. Existing allocations keep the prices they were created with.') }}</p>
       </div>
-      <button type="submit" class="btn btn-primary btn-sm">{{ t.get('btn_save','Save') }}</button>
-    </form>
+      <span class="eff">{{ t.get('rate_effective', 'Effective dollar rate') }} <b id="effRate">{{ '%.4f' | format(rates.usd_base_rate * rates.bina_factor) }}</b></span>
+    </div>
+    <div class="card-body">
+      <form method="POST" action="{{ url_for('admin.save_rates') }}" id="ratesForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="row g-4">
+          <div class="col-12 col-md-6">
+            <div class="row g-3 rate-input">
+              {% for key, lo, hi in rate_fields %}
+              <div class="col-12">
+                <label class="form-label fw-semibold mb-1" for="r_{{ key }}">{{ t.get('rate_' ~ key, key) }}</label>
+                <input type="text" inputmode="decimal" class="form-control" id="r_{{ key }}" name="{{ key }}" data-rate="{{ key }}"
+                       value="{{ ('%.6f' | format(rates[key])).rstrip('0').rstrip('.') }}" data-lo="{{ lo }}" data-hi="{{ hi }}" required>
+                <div class="form-text">{{ t.get('rate_' ~ key ~ '_help', '') }} <span class="text-muted" dir="ltr">({{ lo }}–{{ hi }})</span></div>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="col-12 col-md-6">
+            <div class="calc">
+              <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="fw-bold">{{ t.get('rates_preview', 'Live example') }}</span>
+                <div class="input-group input-group-sm" style="width:150px;">
+                  <span class="input-group-text">$</span>
+                  <input type="text" inputmode="decimal" class="form-control font-monospace" id="exUsd" value="100">
+                </div>
+              </div>
+              <div class="calc-row"><span>{{ t.get('rates_step_usd', 'Item price') }}</span><b id="cUsd"></b></div>
+              <div class="calc-row"><span>{{ t.get('rates_step_ils', '× effective rate') }}</span><b id="cIls"></b></div>
+              <div class="calc-row"><span>{{ t.get('rates_step_markup', '× markup factor') }}</span><b id="cMk"></b></div>
+              <div class="calc-row"><span>{{ t.get('rates_step_vat', '× VAT') }}</span><b id="cVat"></b></div>
+              <div class="calc-row calc-total"><span>{{ t.get('rates_step_total', 'Price in allocation (per unit)') }}</span><b id="cTot"></b></div>
+            </div>
+            <div class="small text-muted mt-2" id="ratesDirty" style="display:none;"><i class="bi bi-exclamation-circle text-warning me-1"></i>{{ t.get('rates_unsaved', 'Not saved yet') }}</div>
+          </div>
+        </div>
+        <div class="d-flex gap-2 mt-4">
+          <button type="submit" class="btn btn-primary px-4"><i class="bi bi-check2 me-1"></i>{{ t.get('btn_save', 'Save') }}</button>
+          <a href="{{ url_for('admin.settings', tab='money') }}" class="btn btn-outline-secondary">{{ t.get('btn_cancel', 'Cancel') }}</a>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <div class="col-12 col-xl-7">
+      <div class="card set-card h-100">
+        <div class="card-header"><p class="set-h"><i class="bi bi-clock-history text-primary me-1"></i>{{ t.get('rates_history', 'Change history') }}</p></div>
+        <div class="card-body p-0">
+          {% if rate_history %}
+          <table class="table table-sm mb-0 align-middle">
+            <tbody>
+              {% for e in rate_history %}
+              <tr>
+                <td class="ps-3 small text-muted text-nowrap">{{ e.at | localtime | string | truncate(16, True, '') }}</td>
+                <td class="small fw-semibold">{{ e.user_name or '—' }}</td>
+                <td class="small pe-3">{{ e.details }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% else %}
+          <div class="text-muted small p-3">{{ t.get('rates_history_empty', 'No changes recorded yet.') }}</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="col-12 col-xl-5">
+      <div class="card set-card h-100">
+        <div class="card-header"><p class="set-h"><i class="bi bi-hash text-primary me-1"></i>{{ t.get('settings_counter_title', 'Allocation number counter') }}</p></div>
+        <div class="card-body">
+          <p class="text-muted small mb-3">
+            {{ t.get('settings_counter_current', 'Current value:') }} <strong class="font-monospace">{{ alloc_counter }}</strong>
+            &nbsp;→ {{ t.get('settings_counter_next', 'Next suggestion will be') }} <strong class="font-monospace text-primary">{{ alloc_counter + 1 }}</strong>
+          </p>
+          <form method="POST" action="{{ url_for('admin.set_alloc_counter') }}" class="d-flex gap-2 align-items-end">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="flex-grow-1">
+              <label class="form-label small fw-semibold mb-1">{{ t.get('settings_counter_set', 'Set counter to:') }}</label>
+              <input type="number" name="alloc_counter" class="form-control font-monospace" min="1" step="1" value="{{ alloc_counter }}" required>
+            </div>
+            <button type="submit" class="btn btn-primary">{{ t.get('btn_save', 'Save') }}</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {# ════════════════════════════ ACTIVITY LOG ════════════════════════════ #}
+  {% if tab == 'log' %}
+  <div class="card set-card">
+    <div class="card-header">
+      <p class="set-h"><i class="bi bi-journal-text text-primary me-1"></i>{{ t.get('settings_tab_log', 'Activity log') }}</p>
+      <p class="set-sub">{{ t.get('log_intro', 'Every change to items, purchases, deliverables, allocations, pools, users and settings. Kept for two years.') }}</p>
+    </div>
+    <div class="card-body border-bottom">
+      <form method="GET" class="row g-2 align-items-end">
+        <input type="hidden" name="tab" value="log">
+        <div class="col-12 col-md-4">
+          <label class="form-label small fw-semibold mb-1">{{ t.get('log_search', 'Search') }}</label>
+          <input type="text" name="q" value="{{ f.get('q', '') }}" class="form-control form-control-sm" placeholder="{{ t.get('log_search_ph', 'Product ID, name, number...') }}">
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-semibold mb-1">{{ t.get('log_area', 'Area') }}</label>
+          <select name="area" class="form-select form-select-sm">
+            <option value="">{{ t.get('filter_all', 'All') }}</option>
+            {% for a in areas %}<option value="{{ a }}" {{ 'selected' if f.get('area') == a }}>{{ t.get('area_' ~ a, a) }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-semibold mb-1">{{ t.get('log_user', 'User') }}</label>
+          <select name="user" class="form-select form-select-sm">
+            <option value="">{{ t.get('filter_all', 'All') }}</option>
+            {% for u in users %}<option value="{{ u }}" {{ 'selected' if f.get('user') == u }}>{{ u }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-semibold mb-1">{{ t.get('log_from', 'From') }}</label>
+          <input type="date" name="from" value="{{ f.get('from', '') }}" class="form-control form-control-sm">
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-semibold mb-1">{{ t.get('log_to', 'To') }}</label>
+          <input type="date" name="to" value="{{ f.get('to', '') }}" class="form-control form-control-sm">
+        </div>
+        <div class="col-12 d-flex gap-2">
+          <button class="btn btn-sm btn-primary"><i class="bi bi-funnel me-1"></i>{{ t.get('log_filter', 'Filter') }}</button>
+          <a href="{{ url_for('admin.settings', tab='log') }}" class="btn btn-sm btn-outline-secondary">{{ t.get('log_clear', 'Clear') }}</a>
+          <span class="ms-auto small text-muted align-self-center">{{ total }} {{ t.get('log_records', 'records') }}</span>
+        </div>
+      </form>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th class="ps-3" style="width:150px;">{{ t.get('log_when', 'When') }}</th>
+            <th style="width:140px;">{{ t.get('log_user', 'User') }}</th>
+            <th style="width:120px;">{{ t.get('log_area', 'Area') }}</th>
+            <th style="width:110px;">{{ t.get('log_action', 'Action') }}</th>
+            <th>{{ t.get('log_target', 'What') }}</th>
+            <th>{{ t.get('log_details', 'Details') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for e in entries %}
+          <tr>
+            <td class="ps-3 small text-muted text-nowrap">{{ (e.at | localtime).strftime('%d/%m/%Y %H:%M') }}</td>
+            <td class="small fw-semibold">{{ e.user_name or '—' }}</td>
+            <td><span class="log-area" style="background:{{ AREA_COLORS.get(e.area, '#64748b') }};">{{ t.get('area_' ~ e.area, e.area) }}</span></td>
+            <td class="small">{{ t.get('act_' ~ e.action, e.action) }}</td>
+            <td class="small fw-semibold">{{ e.target or '—' }}</td>
+            <td class="log-details">{{ e.details or '' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="text-center text-muted py-5"><i class="bi bi-journal fs-3 d-block mb-2 opacity-50"></i>{{ t.get('log_empty', 'Nothing recorded yet.') }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if pages > 1 %}
+    {% set base = request.args.to_dict() %}
+    <div class="card-body d-flex justify-content-center gap-2">
+      {% if page > 1 %}{% set _ = base.update({'page': page - 1}) %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.settings', **base) }}">‹</a>{% endif %}
+      <span class="small text-muted align-self-center">{{ page }} / {{ pages }}</span>
+      {% if page < pages %}{% set _ = base.update({'page': page + 1}) %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.settings', **base) }}">›</a>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {# ════════════════════════════ VERSION & BACKUP ════════════════════════════ #}
+  {% if tab == 'system' %}
+  <div class="row g-4">
+    <div class="col-12 col-xl-6">
+      <div class="card set-card h-100">
+        <div class="card-header"><p class="set-h"><i class="bi bi-tag text-primary me-1"></i>{{ t.get('sys_version', 'Installed version') }}</p></div>
+        <div class="card-body">
+          <div class="kv"><span>{{ t.get('sys_version_tag', 'Version (image tag)') }}</span><span>{{ version.version }}</span></div>
+          <div class="kv"><span>{{ t.get('sys_build_date', 'Built on') }}</span><span>{{ version.build_date or '—' }}</span></div>
+          <div class="kv"><span>{{ t.get('sys_server_time', 'Server time') }}</span><span>{{ (now | localtime).strftime('%d/%m/%Y %H:%M') }}</span></div>
+          <p class="small text-muted mt-3 mb-0"><i class="bi bi-lightbulb me-1"></i>{{ t.get('sys_version_tip', 'After installing an update, check that this matches the tag you installed.') }}</p>
+        </div>
+      </div>
+    </div>
+    <div class="col-12 col-xl-6">
+      <div class="card set-card h-100">
+        <div class="card-header"><p class="set-h"><i class="bi bi-database text-primary me-1"></i>{{ t.get('sys_db', 'Database') }}</p></div>
+        <div class="card-body">
+          <div class="kv"><span>{{ t.get('sys_db_status', 'Connection') }}</span>
+            <span>{% if status.db_ok %}<span class="badge bg-success">{{ t.get('sys_db_ok', 'OK') }}</span>{% else %}<span class="badge bg-danger">{{ t.get('sys_db_fail', 'Error') }}</span>{% endif %}</span></div>
+          <div class="kv"><span>{{ t.get('sys_db_name', 'Database name') }}</span><span>{{ status.db_name or '—' }}</span></div>
+          <div class="kv"><span>MongoDB</span><span>{{ status.mongo_version or '—' }}</span></div>
+          {% if status.error %}<div class="alert alert-danger small mt-2 mb-0">{{ status.error }}</div>{% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="col-12">
+      <div class="card set-card">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div>
+            <p class="set-h"><i class="bi bi-cloud-arrow-down text-primary me-1"></i>{{ t.get('sys_backup', 'Full backup') }}</p>
+            <p class="set-sub">{{ t.get('sys_backup_desc', 'Downloads one ZIP file with all the data and attached files, plus restore instructions inside.') }}</p>
+          </div>
+          <a href="{{ url_for('admin.download_backup') }}" class="btn btn-success px-4" id="backupBtn"><i class="bi bi-download me-1"></i>{{ t.get('sys_backup_btn', 'Download backup') }}</a>
+        </div>
+        <div class="card-body">
+          <div class="small text-warning-emphasis mb-3"><i class="bi bi-shield-exclamation me-1"></i>{{ t.get('sys_backup_warn', 'The file contains all the data, including users. Keep it somewhere safe.') }}</div>
+          <div class="row g-2">
+            {% for name, n in status.collections %}
+            <div class="col-6 col-md-4 col-xl-3"><div class="kv border rounded px-2"><span class="small">{{ name }}</span><span>{{ n }}</span></div></div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {# ════════════════════════════ ABOUT ════════════════════════════ #}
+  {% if tab == 'about' %}
+  <div class="about-hero mb-4">
+    <span class="ver">{{ version.version }}</span>
+    <div class="brand">NetStock</div>
+    <div class="tag" dir="ltr" style="text-align:inherit;">Track. Optimize. Scale.</div>
+    {% if credit.name.strip() %}
+    <div class="by">{{ t.get('about_built_by', 'Designed & built by') }}</div>
+    <div class="name">{{ credit.name }}</div>
+    {% if credit.title.strip() %}<div class="role">{{ credit.title }}</div>{% endif %}
+    {% endif %}
+  </div>
+  <div class="card set-card">
+    <div class="card-header"><p class="set-h"><i class="bi bi-pencil-square text-primary me-1"></i>{{ t.get('about_edit', 'Credit line') }}</p>
+      <p class="set-sub">{{ t.get('about_edit_desc', 'Shown at the bottom of every page and on the login screen.') }}</p></div>
+    <div class="card-body">
+      <form method="POST" action="{{ url_for('admin.save_credit') }}" class="row g-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="col-12 col-md-5">
+          <label class="form-label fw-semibold">{{ t.get('about_name', 'Name') }}</label>
+          <input type="text" name="builder_name" class="form-control" maxlength="80" value="{{ credit.name.strip() }}">
+        </div>
+        <div class="col-12 col-md-7">
+          <label class="form-label fw-semibold">{{ t.get('about_title', 'Title') }}</label>
+          <input type="text" name="builder_title" class="form-control" maxlength="120" value="{{ credit.title.strip() }}">
+        </div>
+        <div class="col-12"><button class="btn btn-primary px-4">{{ t.get('btn_save', 'Save') }}</button></div>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+
   </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
+{% if tab == 'money' %}
 <script>
-document.querySelectorAll('.role-select').forEach(function(sel) {
-  sel.addEventListener('change', function() {
-    var userId = this.dataset.userId;
-    var newRole = this.value;
-    var csrf = document.querySelector('meta[name="csrf-token"]').content;
-    fetch('/admin/users/' + userId + '/role', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
-      body: JSON.stringify({role: newRole})
-    })
-    .then(function(r){ return r.json(); })
-    .then(function(data) {
-      if (data.ok) {
-        sel.classList.add('border-success');
-        setTimeout(function(){ sel.classList.remove('border-success'); }, 1500);
-      } else {
-        alert(data.error || 'Error updating role');
-      }
-    })
-    .catch(function(){ alert('Network error'); });
+(function () {
+  function num(id) { var v = parseFloat((document.getElementById(id).value || '').replace(/,/g, '')); return isNaN(v) ? 0 : v; }
+  function money(v, sym) { return sym + ' ' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  var initial = {};
+  document.querySelectorAll('[data-rate]').forEach(function (el) { initial[el.name] = el.value; });
+  function calc() {
+    var base = num('r_usd_base_rate'), bina = num('r_bina_factor'), mk = num('r_maintenance_factor'), vat = num('r_vat_factor');
+    var usd = num('exUsd'), eff = base * bina;
+    document.getElementById('effRate').textContent = eff.toFixed(4);
+    document.getElementById('cUsd').textContent = money(usd, '$');
+    document.getElementById('cIls').textContent = money(usd * eff, '₪');
+    document.getElementById('cMk').textContent = money(usd * eff * mk, '₪');
+    document.getElementById('cVat').textContent = money(usd * eff * mk * vat, '₪');
+    document.getElementById('cTot').textContent = money(usd * eff * mk * vat, '₪');
+    var dirty = false;
+    document.querySelectorAll('[data-rate]').forEach(function (el) {
+      if (el.value !== initial[el.name]) dirty = true;
+      var v = parseFloat(el.value.replace(/,/g, '')), bad = isNaN(v) || v < +el.dataset.lo || v > +el.dataset.hi;
+      el.classList.toggle('is-invalid', bad);
+    });
+    document.getElementById('ratesDirty').style.display = dirty ? '' : 'none';
+  }
+  document.querySelectorAll('[data-rate], #exUsd').forEach(function (el) { el.addEventListener('input', calc); });
+  window.addEventListener('beforeunload', function (e) {
+    if (document.getElementById('ratesDirty').style.display === '' && !window.__ratesSubmitting) { e.preventDefault(); e.returnValue = ''; }
   });
-});
+  document.getElementById('ratesForm').addEventListener('submit', function () { window.__ratesSubmitting = true; });
+  calc();
+})();
 </script>
+{% endif %}
 {% endblock %}

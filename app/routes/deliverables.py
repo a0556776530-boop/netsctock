@@ -6,6 +6,7 @@ from app.models.deliverable import Deliverable, STATUSES, STATUS_COLORS
 from app.models.purchase import CURRENCIES
 from app.routes.purchases import _parse_date, _parse_amount
 from app.utils.mongo_helpers import get_or_404
+from app.utils.audit import audit, diff, summary
 
 deliverables_bp = Blueprint('deliverables', __name__, url_prefix='/deliverables')
 
@@ -13,6 +14,12 @@ deliverables_bp = Blueprint('deliverables', __name__, url_prefix='/deliverables'
 def _no_warehouse():
     if current_user.is_warehouse:
         abort(403)
+
+
+def _snap(d):
+    return {'Name': d.name, 'Status': d.status, 'Budget date': d.budget_date.strftime('%Y-%m-%d') if d.budget_date else None,
+            'Amount': d.amount, 'Currency': d.currency, 'EMF': d.emf, 'Requirement': d.requirement,
+            'Order': d.order, 'Notes': d.notes}
 
 
 def _fill(d, form):
@@ -65,6 +72,7 @@ def new_deliverable():
             return render_template('deliverables/form.html', d=d, is_edit=False, statuses=STATUSES,
                                    currencies=CURRENCIES, form_data=request.form)
         d.save()
+        audit('deliverables', 'create', d.name, summary(_snap(d)))
         flash(t.get('flash_deliverable_created', 'Deliverable created.'), 'success')
         return redirect(url_for('deliverables.list_deliverables'))
     return render_template('deliverables/form.html', d=d, is_edit=False, statuses=STATUSES,
@@ -79,12 +87,16 @@ def edit(id):
     t = getattr(g, 't', {})
     d = get_or_404(Deliverable, id)
     if request.method == 'POST':
+        _before = _snap(d)
         err = _fill(d, request.form)
         if err:
             flash(t.get(err, 'Task name is required.'), 'danger')
             return render_template('deliverables/form.html', d=d, is_edit=True, statuses=STATUSES,
                                    currencies=CURRENCIES, form_data=request.form)
         d.save()
+        _ch = diff(_before, _snap(d))
+        if _ch:
+            audit('deliverables', 'update', d.name, _ch)
         flash(t.get('flash_deliverable_updated', 'Deliverable updated.'), 'success')
         return redirect(url_for('deliverables.list_deliverables'))
     return render_template('deliverables/form.html', d=d, is_edit=True, statuses=STATUSES,
@@ -100,8 +112,11 @@ def set_status(id):
     new = (request.form.get('status') or '').strip()
     if new not in STATUSES:
         return jsonify({'ok': False, 'error': 'invalid status'}), 400
+    old = d.status
     d.status = new
     d.save()
+    if old != new:
+        audit('deliverables', 'status', d.name, f'{old} → {new}')
     return jsonify({'ok': True, 'status': new, 'color': STATUS_COLORS[new]})
 
 
@@ -112,6 +127,7 @@ def delete(id):
         abort(403)
     t = getattr(g, 't', {})
     d = get_or_404(Deliverable, id)
+    audit('deliverables', 'delete', d.name, f'{d.status}; amount {d.amount or 0} {d.currency}')
     d.delete()
     flash(t.get('flash_deliverable_deleted', 'Deliverable deleted.'), 'warning')
     return redirect(url_for('deliverables.list_deliverables'))

@@ -265,9 +265,27 @@
       {% block content %}{% endblock %}
     </main>
 
-    <footer class="text-center text-muted small py-3 border-top">
-      NetStock &copy; {{ now.year }}
+    <footer class="site-footer border-top">
+      <span class="sf-brand">NetStock</span>
+      <span class="sf-dot">&middot;</span>
+      <span>&copy; {{ now.year }}</span>
+      {% if site_credit.name and site_credit.name.strip() %}
+      <span class="sf-dot">&middot;</span>
+      <span>{{ t.get('footer_built_by', 'Designed & built by') }} <span class="sf-name">{{ site_credit.name }}</span>{% if site_credit.title and site_credit.title.strip() %}<span class="sf-title">, {{ site_credit.title }}</span>{% endif %}</span>
+      {% endif %}
+      {% if current_user.is_authenticated and current_user.is_super_admin and site_credit.version %}
+      <a class="sf-ver" href="{{ url_for('admin.settings', tab='system') }}">{{ site_credit.version }}</a>
+      {% endif %}
     </footer>
+    <style>
+      .site-footer { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:.35rem; padding:.9rem 1rem; font-size:.8rem; color:#94a3b8; }
+      .site-footer .sf-brand { font-weight:700; color:#64748b; letter-spacing:.02em; }
+      .site-footer .sf-name { font-weight:600; color:#475569; }
+      .site-footer .sf-title { color:#94a3b8; }
+      .site-footer .sf-dot { opacity:.6; }
+      .site-footer .sf-ver { margin-inline-start:.5rem; font-family:var(--bs-font-monospace); font-size:.72rem; color:#94a3b8; text-decoration:none; border:1px solid #e2e8f0; border-radius:999px; padding:.05rem .55rem; direction:ltr; }
+      .site-footer .sf-ver:hover { color:#0d6efd; border-color:#0d6efd; }
+    </style>
   </div>
 </div>
 

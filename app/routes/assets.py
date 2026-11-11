@@ -14,6 +14,7 @@ from mongoengine.errors import NotUniqueError
 from app.models.asset import Asset, AssetType, AssetEvent, SubCategory
 from app.models.purchase import Purchase, ACTIVE_STATUSES
 from app.utils.events import log_event
+from app.utils.audit import audit, diff, summary
 from app.utils.translations import localize_form
 from app.utils.mongo_helpers import get_or_404
 from app.utils.cache import cache
@@ -94,6 +95,16 @@ def _ordered(qs, sort_field, order):
     if sort_field == 'created_at':
         return qs.order_by('sort_order', '-created_at')
     return qs.order_by(sort_field if order == 'asc' else f'-{sort_field}')
+
+
+def _asset_snapshot(a):
+    try:
+        cat = a.asset_type.name if a.asset_type else ''
+    except Exception:
+        cat = ''
+    return {'Product ID': a.serial_number, 'Component ID': a.component_id, 'Description': a.model,
+            'Manufacturer': a.manufacturer, 'Category': cat, 'Sub-category': a.subcategory,
+            'Price USD': a.price_usd, 'Price NIS': a.price_nis, 'Red line': a.min_threshold, 'Notes': a.notes}
 
 
 def _clear_asset_caches():
@@ -398,6 +409,7 @@ def reset_quantities():
 
     count = Asset.objects(quantity__ne=0).update(set__quantity=0)
     _clear_asset_caches()
+    audit('inventory', 'reset', t.get('btn_reset_stock', 'Reset stock'), f'{count} items set to 0')
     flash(t.get('flash_stock_reset', 'Stock reset: {count} items set to 0.').format(count=count), 'success')
     return redirect(url_for('assets.list_assets'))
 
@@ -463,6 +475,7 @@ def new_asset():
         from app.utils.activity import log_activity
         log_activity('asset_created', asset.serial_number, current_user)
         _clear_asset_caches()
+        audit('inventory', 'create', asset.serial_number, summary(_asset_snapshot(asset)))
         flash(t.get('flash_asset_created', '{sn} registered successfully.').format(sn=asset.serial_number), 'success')
         return redirect(url_for('assets.list_assets'))
 
@@ -518,6 +531,7 @@ def edit(id):
         form.min_threshold.data = asset.min_threshold
 
     if form.validate_on_submit():
+        _before = _asset_snapshot(asset)
         photo_data = request.form.get('photo_data', '').strip()
         asset.component_id  = (form.component_id.data or '').strip() or None
         asset.serial_number = form.serial_number.data.strip().upper()
@@ -539,6 +553,11 @@ def edit(id):
             flash(t.get('flash_asset_duplicate_generic', 'Another asset already uses that Product ID.'), 'danger')
             return redirect(url_for('assets.edit', id=str(asset.id)))
         _clear_asset_caches()
+        _changes = diff(_before, _asset_snapshot(asset))
+        if photo_data:
+            _changes = (_changes + '; ' if _changes else '') + ('photo removed' if photo_data == 'REMOVE' else 'photo changed')
+        if _changes:
+            audit('inventory', 'update', asset.serial_number, _changes)
         flash(t.get('flash_asset_updated', 'Asset updated successfully.'), 'success')
         return redirect(url_for('assets.list_assets'))
 
@@ -582,6 +601,7 @@ def delete(id):
     AssetEvent.objects(asset=asset).delete()
     asset.delete()
     _clear_asset_caches()
+    audit('inventory', 'delete', sn, '')
     flash(t.get('flash_retired', '{sn} deleted.').format(sn=sn), 'danger')
     return redirect(url_for('assets.list_assets'))
 
@@ -594,12 +614,16 @@ def bulk_delete():
     t = getattr(g, 't', {})
     ids = [o for o in (_oid(x) for x in request.form.getlist('ids')[:5000]) if o is not None]
     n = 0
+    gone = []
     for asset in Asset.objects(id__in=ids):
+        gone.append(asset.serial_number)
         _detach_asset_everywhere(asset.id)
         AssetEvent.objects(asset=asset).delete()
         asset.delete()
         n += 1
     _clear_asset_caches()
+    if n:
+        audit('inventory', 'delete', f'{n} items', ', '.join(gone))
     flash(t.get('flash_bulk_deleted', '{n} items deleted.').format(n=n), 'danger' if n else 'warning')
     return redirect(url_for('assets.list_assets'))
 
@@ -1188,6 +1212,10 @@ def import_qty_commit():
 
     if updated:
         _clear_asset_caches()
+        changed = [u for u in updated if u['old_qty'] != u['new_qty']]
+        audit('inventory', 'import', f'{len(updated)} items',
+              f'{len(changed)} quantities changed: ' + '; '.join(f"{u['serial']} {u['old_qty']}→{u['new_qty']}" for u in changed[:200])
+              + (' ...' if len(changed) > 200 else ''))
 
     return jsonify({'ok': True, 'updated': updated, 'errors': errors})
 
@@ -1227,6 +1255,7 @@ def new_subcategory():
     msg = t.get('flash_subcat_created', 'Sub-category "{name}" created.').format(name=name)
     if prefix:
         msg += ' ' + t.get('flash_subcat_moved', '{n} items were added to it.').format(n=moved)
+    audit('inventory', 'create', name, 'sub-category')
     flash(msg, 'success')
     return _back_to_list()
 
@@ -1250,6 +1279,7 @@ def rename_subcategory(id):
             sc.name = new
             sc.save()
             _clear_asset_caches()
+            audit('inventory', 'update', new, 'sub-category renamed')
             flash(t.get('flash_subcat_renamed', 'Sub-category renamed to "{name}".').format(name=new), 'success')
     return _back_to_list()
 
@@ -1265,6 +1295,7 @@ def delete_subcategory(id):
     Asset.objects(asset_type=sc.asset_type, subcategory=name).update(unset__subcategory=1)
     sc.delete()
     _clear_asset_caches()
+    audit('inventory', 'delete', name, 'sub-category')
     flash(t.get('flash_subcat_deleted', 'Sub-category "{name}" deleted. Its items stay in the category.').format(name=name), 'warning')
     return _back_to_list()
 
@@ -1319,6 +1350,8 @@ def bulk_subcategory():
             msg += ' ' + t.get('flash_subcat_recat', '{c} of them changed category.').format(c=recat)
         if total < len(ids):
             msg += ' ' + t.get('flash_subcat_skipped', '{k} items from other categories were not moved.').format(k=len(ids) - total)
+        if total:
+            audit('inventory', 'move', sc.name, f'{total} items moved to sub-category')
         flash(msg, 'success' if total else 'warning')
     _clear_asset_caches()
     return _back_to_list()
@@ -1354,6 +1387,7 @@ def new_category():
     if form.validate_on_submit():
         AssetType(name=form.name.data.strip(), category=form.category.data.strip()).save()
         _invalidate_type_caches()
+        audit('inventory', 'create', form.name.data, 'category')
         flash(t.get('flash_category_created', 'Category "{name}" created.').format(name=form.name.data), 'success')
         return redirect(url_for('assets.list_assets'))
     return render_template('assets/category_form.html', form=form, title='New Category')
@@ -1372,6 +1406,7 @@ def edit_category(id):
         cat.category = form.category.data.strip()
         cat.save()
         _invalidate_type_caches()
+        audit('inventory', 'update', cat.name, 'category')
         flash(t.get('flash_category_updated', 'Category "{name}" updated.').format(name=cat.name), 'success')
         return redirect(url_for('assets.list_assets'))
     return render_template('assets/category_form.html', form=form, title='Edit Category', cat=cat)
@@ -1391,5 +1426,6 @@ def delete_category(id):
         SubCategory.objects(asset_type=cat).delete()
         cat.delete()
         _invalidate_type_caches()
+        audit('inventory', 'delete', name, 'category')
         flash(t.get('flash_category_deleted', 'Category "{name}" deleted.').format(name=name), 'warning')
     return redirect(url_for('assets.list_assets'))

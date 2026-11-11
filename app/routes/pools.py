@@ -9,6 +9,7 @@ from mongoengine.errors import NotUniqueError
 from app.models.pool import Pool, PoolTransaction
 from app.models.estimate import Estimate
 from app.utils.mongo_helpers import get_or_404
+from app.utils.audit import audit
 
 pools_bp = Blueprint('pools', __name__, url_prefix='/pools')
 
@@ -67,6 +68,7 @@ def new_pool():
             except NotUniqueError:
                 flash('מספר EMF כבר קיים במערכת.', 'danger')
                 return render_template('pools/form.html', form=form, pool=None)
+            audit('pools', 'create', form.name.data.strip(), f'EMF {emf}; {float(form.total_amount.data):,.2f} {form.currency.data}')
             flash('פול נוצר בהצלחה.', 'success')
             return redirect(url_for('pools.list_pools'))
     return render_template('pools/form.html', form=form, pool=None)
@@ -110,6 +112,7 @@ def edit_pool(id):
         except NotUniqueError:
             flash(f'מספר EMF "{new_emf}" כבר קיים בפול אחר.', 'danger')
             return render_template('pools/form.html', form=form, pool=pool)
+        audit('pools', 'update', pool.name, f'EMF {pool.emf_number}; total {pool.total_amount:,.2f} {pool.currency}')
         flash('פול עודכן.', 'success')
         return redirect(url_for('pools.detail', id=pool.id))
     return render_template('pools/form.html', form=form, pool=pool)
@@ -126,6 +129,7 @@ def delete_pool(id):
     from app.models.estimate import Estimate
     Estimate._get_collection().update_many({'pool': pool.id}, {'$set': {'pool': None}})
     pool.delete()
+    audit('pools', 'delete', pool.name, f'EMF {pool.emf_number}; consumed {pool.consumed_amount or 0:,.2f} of {pool.total_amount or 0:,.2f}')
     flash('פול נמחק.', 'success')
     return redirect(url_for('pools.list_pools'))
 
@@ -212,6 +216,7 @@ def link_estimate(id):
         flash('הקצאה זו כבר מקושרת לפול זה.', 'warning')
         return redirect(url_for('pools.detail', id=id))
 
+    audit('pools', 'link', pool.name, f'allocation {getattr(estimate, "allocation_number", "")} {estimate.task_name}: charged {amount:,.2f}')
     flash(f'הקצאה קושרה. חויב {pool.fmt(amount)} מהפול.', 'success')
     fresh = Pool.objects(id=pool.id).first()
     if fresh and fresh.balance < 0:
@@ -250,6 +255,7 @@ def unlink_estimate(id, tx_index):
             }
         )
         if result.modified_count:
+            audit('pools', 'unlink', pool.name, f'refunded {amount:,.2f}')
             flash(f'קישור בוטל. {pool.fmt(amount)} הוחזרו לפול.', 'success')
         else:
             flash('לא הצלחנו לבטל את הקישור. נסה שוב.', 'danger')

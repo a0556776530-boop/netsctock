@@ -39,6 +39,7 @@ def _username_taken(username, exclude_id=None):
         qs = qs.filter(id__ne=exclude_id)
     return qs.first() is not None
 from app.utils.mongo_helpers import get_or_404
+from app.utils.audit import audit
 
 
 @cache.memoize(timeout=30)
@@ -173,6 +174,7 @@ def new_user():
         except NotUniqueError:
             flash(t.get('flash_username_taken', 'This username is already taken.'), 'danger')
             return redirect(url_for('admin.new_user'), 303)
+        audit('users', 'create', u.name, f'role: {u.role}')
         flash(t.get('flash_user_created', 'User {name} created successfully.').format(name=u.name), 'success')
         return redirect(url_for('admin.users'))
     return render_template('admin/new_user.html', form=form)
@@ -247,6 +249,7 @@ def edit_user(id):
             except NotUniqueError:
                 flash(t.get('flash_username_taken', 'This username is already taken.'), 'danger')
                 return redirect(url_for('admin.edit_user', id=str(user.id)), 303)
+            audit('users', 'update', user.name, f'role: {user.role}')
             flash(t.get('flash_user_updated', '{name} updated successfully.').format(name=user.name), 'success')
             return redirect(url_for('admin.users'))
         return render_template('admin/edit_user.html', form=form, user=user)
@@ -317,6 +320,7 @@ def edit_user(id):
             # characters) — show the real error instead of a false "success".
             return render_template('admin/edit_user.html', form=form, user=user, editing_self=editing_self)
 
+        audit('users', 'update', user.name, f'role: {user.role}')
         flash(t.get('flash_user_updated', '{name} updated successfully.').format(name=user.name), 'success')
         return redirect(url_for('admin.users'))
     return render_template('admin/edit_user.html', form=form, user=user, editing_self=editing_self)
@@ -345,35 +349,14 @@ def delete_user(id):
 
     name = user.name
     user.delete()
+    audit('users', 'delete', name, '')
     flash(t.get('flash_user_deleted', 'User {name} deleted.').format(name=name), 'warning')
     return redirect(url_for('admin.users'))
 
 
-# ── Settings ─────────────────────────────────────────────────────────────────
-
-@admin_bp.route('/settings', methods=['GET'])
-@login_required
-def settings():
-    _super_admin_required()
-    from app.models.settings import AppSetting
-    all_users = list(User.objects.order_by('name').only('id', 'name', 'role'))
-    alloc_counter = int(AppSetting.get('alloc_counter') or 0)
-    return render_template('admin/settings.html', users=all_users,
-                           alloc_counter=alloc_counter)
-
-
-@admin_bp.route('/settings/alloc-counter', methods=['POST'])
-@login_required
-def set_alloc_counter():
-    _super_admin_required()
-    from app.models.settings import AppSetting
-    val = request.form.get('alloc_counter', '').strip()
-    if val.isdigit() and int(val) > 0:
-        AppSetting.set('alloc_counter', int(val))
-        flash(f'Counter הקצאות עודכן ל-{val}. ההצעה הבאה תהיה {int(val)+1}.', 'success')
-    else:
-        flash('ערך לא תקין.', 'danger')
-    return redirect(url_for('admin.settings'))
+# ── Settings hub (money & rates, activity log, version & backup, about) ─────────
+from app.routes.settings_hub import register as _register_settings
+_register_settings(admin_bp)
 
 
 @admin_bp.route('/users/<id>/role', methods=['POST'])
@@ -390,8 +373,10 @@ def update_role(id):
     if user.role == 'super_admin' and new_role != 'super_admin':
         if User.objects(role='super_admin').count() <= 1:
             return jsonify(ok=False, error='Cannot demote the last Super Admin'), 400
+    old_role = user.role
     user.role = new_role
     user.save()
+    audit('users', 'role', user.name, f'{old_role} → {new_role}')
     return jsonify(ok=True)
 
 

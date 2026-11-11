@@ -90,6 +90,7 @@ def login():
             matched.last_login = datetime.utcnow()
             matched.last_seen  = datetime.utcnow()
             matched.save()
+            __import__('app.utils.audit', fromlist=['audit']).audit('system', 'login', matched.name, '', user=matched)
             login_user(matched, remember=form.remember.data)
             # Strip control characters browsers ignore when parsing a URL
             # (tab/CR/LF) — otherwise "/\t/evil.com" passes the checks below
