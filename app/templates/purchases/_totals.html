@@ -1,0 +1,83 @@
+{# Exact sum of the amounts of the rows currently shown, one figure per currency.
+   Rows need: data-cents (integer, amount x 100), data-cur (currency), data-status (a row whose status equals the cancelled status is listed separately, not summed).
+   Usage: set totals_rows (CSS selector) and cancelled_status, then include this file. #}
+<style>
+  .tot-bar { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1.25rem; background:#fff; border:1px solid #dee2e6;
+             border-inline-start:5px solid #198754; border-radius:.6rem; padding:.55rem 1rem; margin-bottom:.9rem; }
+  .tot-title { font-weight:700; color:#14532d; }
+  .tot-chip { display:inline-flex; align-items:baseline; gap:.45rem; background:#eefaf3; border:1px solid #cfe9d9; border-radius:999px; padding:.15rem .8rem; }
+  .tot-chip .c { font-size:.78rem; color:#4b5563; }
+  .tot-chip .v { font-family:var(--bs-font-monospace, monospace); font-weight:700; font-size:1.02rem; color:#146c43; }
+  .tot-zero { color:#6b7280; font-size:.9rem; }
+  .tot-cancel { flex-basis:100%; font-size:.8rem; color:#6b7280; }
+  .tot-cancel b { font-family:var(--bs-font-monospace, monospace); color:#991b1b; }
+</style>
+<div class="tot-bar" id="totBar" aria-live="polite">
+  <span class="tot-title"><i class="bi bi-calculator me-1"></i>{{ t.get('totals_label', 'Total amount') }}</span>
+  <span id="totChips" class="d-flex flex-wrap gap-2"></span>
+  <span class="tot-cancel" id="totCancel" style="display:none;"></span>
+</div>
+<script>
+(function () {
+  var SEL = {{ totals_rows|tojson }};
+  var NAMES = {
+    'ILS': {{ t.get('purchase_currency_ils', 'ILS')|tojson }},
+    'USD Aid': {{ t.get('purchase_currency_usd_aid', 'USD Aid')|tojson }},
+    'USD Cash': {{ t.get('purchase_currency_usd_cash', 'USD Cash')|tojson }}
+  };
+  var CANCEL = {{ cancelled_status|tojson }};
+  var ORDER = ['ILS', 'USD Aid', 'USD Cash'];
+  var LBL_NONE = {{ t.get('totals_none', 'No amounts to sum')|tojson }};
+  var LBL_CANCEL = {{ t.get('totals_cancelled', 'Cancelled (not included)')|tojson }};
+  var LBL_ROWS = {{ t.get('totals_rows', 'rows')|tojson }};
+  function fmt(cents) {                       // integer cents -> "1,234.50" with no float error
+    var neg = cents < 0; if (neg) cents = -cents;
+    var whole = Math.floor(cents / 100), frac = cents % 100;
+    var w = String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (neg ? '-' : '') + w + '.' + (frac < 10 ? '0' : '') + frac;
+  }
+  function visible(r) { return r.style.display !== 'none'; }
+  function chip(cur, cents) {
+    var s = document.createElement('span'); s.className = 'tot-chip';
+    var c = document.createElement('span'); c.className = 'c'; c.textContent = NAMES[cur] || cur;
+    var v = document.createElement('span'); v.className = 'v'; v.textContent = fmt(cents);
+    s.appendChild(c); s.appendChild(v); return s;
+  }
+  function compute() {
+    var rows = document.querySelectorAll(SEL), sum = {}, canc = {}, n = 0, any = false, anyC = false;
+    Array.prototype.forEach.call(rows, function (r) {
+      if (!visible(r)) return;
+      var cents = parseInt(r.getAttribute('data-cents') || '0', 10) || 0;
+      var cur = r.getAttribute('data-cur') || 'ILS';
+      if (r.getAttribute('data-status') === CANCEL) { canc[cur] = (canc[cur] || 0) + cents; if (cents) anyC = true; return; }
+      sum[cur] = (sum[cur] || 0) + cents; n++; if (cents) any = true;
+    });
+    var chips = document.getElementById('totChips'); chips.textContent = '';
+    var curs = ORDER.concat(Object.keys(sum).filter(function (k) { return ORDER.indexOf(k) === -1; }));
+    curs.forEach(function (c) { if (sum[c]) chips.appendChild(chip(c, sum[c])); });
+    if (!any) { var z = document.createElement('span'); z.className = 'tot-zero'; z.textContent = LBL_NONE; chips.appendChild(z); }
+    var ce = document.getElementById('totCancel');
+    if (anyC) {
+      ce.textContent = '';
+      ce.appendChild(document.createTextNode(LBL_CANCEL + ': '));
+      var parts = ORDER.concat(Object.keys(canc).filter(function (k) { return ORDER.indexOf(k) === -1; })).filter(function (c) { return canc[c]; });
+      parts.forEach(function (c, i) {
+        if (i) ce.appendChild(document.createTextNode('  |  '));
+        var b = document.createElement('b'); b.textContent = fmt(canc[c]);
+        ce.appendChild(document.createTextNode((NAMES[c] || c) + ' ')); ce.appendChild(b);
+      });
+      ce.style.display = '';
+    } else { ce.style.display = 'none'; }
+  }
+  function start() {
+    compute();
+    var first = document.querySelector(SEL);
+    var body = first ? first.parentNode : null;
+    if (body && window.MutationObserver) {
+      new MutationObserver(compute).observe(body, { attributes: true, attributeFilter: ['style', 'data-status'], subtree: true });
+    }
+    // rows whose status changes in place (purchases quick-status) keep the same amount; nothing else to watch
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+</script>

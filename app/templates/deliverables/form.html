@@ -31,7 +31,7 @@
       </div>
       <div class="col-6 col-md-4">
         <label class="form-label fw-semibold">{{ t.purchase_col_amount }}</label>
-        <input type="text" name="amount" class="form-control font-monospace" inputmode="decimal" autocomplete="off" placeholder="0"
+        <input type="text" name="amount" id="amountInput" class="form-control font-monospace" inputmode="decimal" autocomplete="off" placeholder="0"
                value="{{ fd.get('amount', '') if fd else ('{:,.2f}'.format(d.amount) if d.amount else '') }}">
       </div>
       <div class="col-6 col-md-4">
@@ -66,4 +66,33 @@
   </div>
 </form>
 </div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var el = document.getElementById('amountInput');
+  if (!el) return;
+  function group(s) {
+    var parts = s.replace(/,/g, '').split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return parts.length > 1 ? parts[0] + '.' + parts[1].slice(0, 2) : parts[0];
+  }
+  el.addEventListener('input', function () {
+    var pos = this.selectionStart;
+    var before = this.value.slice(0, pos).replace(/,/g, '').length;
+    var raw = this.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+    var f = group(raw);
+    this.value = f;
+    var np = 0, cnt = 0;
+    for (var i = 0; i < f.length && cnt < before; i++) { if (f[i] !== ',') cnt++; np = i + 1; }
+    this.setSelectionRange(np, np);
+  });
+  el.addEventListener('blur', function () {
+    if (!this.value) return;
+    var n = parseFloat(this.value.replace(/,/g, ''));
+    if (!isNaN(n)) this.value = n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  });
+})();
+</script>
 {% endblock %}

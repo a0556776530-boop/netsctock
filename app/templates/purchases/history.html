@@ -12,6 +12,9 @@
   </a>
 </div>
 
+{% set totals_rows = '.hist-row' %}{% set cancelled_status = 'בוטל' %}
+{% include 'purchases/_totals.html' %}
+
 <div class="card border-0 shadow-sm">
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0" style="border-collapse:separate; border-spacing:0;">
@@ -31,7 +34,7 @@
       </thead>
       <tbody>
         {% for p in purchases %}
-        <tr class="hist-row" data-status="{{ p.status }}" {% if p.status == 'בוטל' %}style="opacity:.7;"{% endif %}>
+        <tr class="hist-row" data-status="{{ p.status }}" data-cents="{{ ((p.amount or 0) * 100) | round(0) | int }}" data-cur="{{ p.currency or 'ILS' }}" {% if p.status == 'בוטל' %}style="opacity:.7;"{% endif %}>
           <td class="fw-semibold" style="padding:10px 16px;">
             <a href="{{ url_for('purchases.detail', id=p.id) }}" class="text-decoration-none">{{ p.name }}</a>
           </td>

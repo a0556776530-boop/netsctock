@@ -1,11 +1,12 @@
 import mongoengine as me
 from datetime import datetime
 
-STATUSES = ['Requirement Created', 'Budget Received', 'בוטל']
+STATUSES = ['Requirement Created', 'Budget Received', 'Order Signed', 'בוטל']
 
 STATUS_COLORS = {
     'Requirement Created': '#0284c7',
     'Budget Received':     '#16a34a',
+    'Order Signed':        '#2563eb',
     'בוטל':                '#dc2626',
 }
 

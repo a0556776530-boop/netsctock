@@ -42,6 +42,9 @@
   {% endfor %}
 </div>
 
+{% set totals_rows = '.dl-row' %}{% set cancelled_status = statuses[-1] %}
+{% include 'purchases/_totals.html' %}
+
 <div class="card border-0 shadow-sm">
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
@@ -60,7 +63,8 @@
       </thead>
       <tbody>
         {% for d in items %}
-        <tr class="dl-row {{ 'cancelled' if d.status == statuses[2] }}" data-status="{{ d.status }}"
+        <tr class="dl-row {{ 'cancelled' if d.status == statuses[-1] }}" data-status="{{ d.status }}"
+            data-cents="{{ ((d.amount or 0) * 100) | round(0) | int }}" data-cur="{{ d.currency or 'ILS' }}"
             data-q="{{ [d.name, d.emf, d.requirement, d.order, d.notes] | select | join(' ') | lower }}">
           <td class="fw-semibold">
             <a href="{{ url_for('deliverables.detail', id=d.id) }}" class="text-decoration-none">{{ d.name }}</a>
@@ -115,7 +119,7 @@
 {% block scripts %}
 <script>
 (function () {
-  var CANCELLED = {{ statuses[2]|tojson }};
+  var CANCELLED = {{ statuses[-1]|tojson }};
   var filter = 'all';
   var rows = Array.prototype.slice.call(document.querySelectorAll('.dl-row'));
   var count = document.getElementById('dlCount'), search = document.getElementById('dlSearch');
