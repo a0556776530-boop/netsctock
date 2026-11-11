@@ -96,6 +96,23 @@ def _ordered(qs, sort_field, order):
     return qs.order_by(sort_field if order == 'asc' else f'-{sort_field}')
 
 
+def _clear_asset_caches():
+    """Everything that shows item data (prices, stock, names) is cached for a short time.
+    Call this after ANY write to an item so the allocation form, the inventory list and
+    the dashboard all show the new values straight away."""
+    cache.delete_memoized(_fetch_assets_unfiltered)
+    try:
+        from app.routes.estimates import _priced_assets_for_form
+        cache.delete_memoized(_priced_assets_for_form)
+    except Exception:
+        pass
+    try:
+        from app.routes.main import _dashboard_data
+        cache.delete_memoized(_dashboard_data)
+    except Exception:
+        pass
+
+
 @cache.memoize(timeout=45)
 def _fetch_assets_unfiltered(sort_field, order):
     """Full assets list — photo excluded (fetched lazily per-asset via /assets/<id>/photo)."""
@@ -380,7 +397,7 @@ def reset_quantities():
         return redirect(url_for('assets.list_assets'))
 
     count = Asset.objects(quantity__ne=0).update(set__quantity=0)
-    cache.delete_memoized(_fetch_assets_unfiltered)
+    _clear_asset_caches()
     flash(t.get('flash_stock_reset', 'Stock reset: {count} items set to 0.').format(count=count), 'success')
     return redirect(url_for('assets.list_assets'))
 
@@ -445,7 +462,7 @@ def new_asset():
         log_event(asset, 'created', current_user, notes=f'Asset registered. Status: {asset.status_label}')
         from app.utils.activity import log_activity
         log_activity('asset_created', asset.serial_number, current_user)
-        cache.delete_memoized(_fetch_assets_unfiltered)
+        _clear_asset_caches()
         flash(t.get('flash_asset_created', '{sn} registered successfully.').format(sn=asset.serial_number), 'success')
         return redirect(url_for('assets.list_assets'))
 
@@ -521,7 +538,7 @@ def edit(id):
         except NotUniqueError:
             flash(t.get('flash_asset_duplicate_generic', 'Another asset already uses that Product ID.'), 'danger')
             return redirect(url_for('assets.edit', id=str(asset.id)))
-        cache.delete_memoized(_fetch_assets_unfiltered)
+        _clear_asset_caches()
         flash(t.get('flash_asset_updated', 'Asset updated successfully.'), 'success')
         return redirect(url_for('assets.list_assets'))
 
@@ -564,7 +581,7 @@ def delete(id):
     _detach_asset_everywhere(asset_oid)
     AssetEvent.objects(asset=asset).delete()
     asset.delete()
-    cache.delete_memoized(_fetch_assets_unfiltered)
+    _clear_asset_caches()
     flash(t.get('flash_retired', '{sn} deleted.').format(sn=sn), 'danger')
     return redirect(url_for('assets.list_assets'))
 
@@ -582,7 +599,7 @@ def bulk_delete():
         AssetEvent.objects(asset=asset).delete()
         asset.delete()
         n += 1
-    cache.delete_memoized(_fetch_assets_unfiltered)
+    _clear_asset_caches()
     flash(t.get('flash_bulk_deleted', '{n} items deleted.').format(n=n), 'danger' if n else 'warning')
     return redirect(url_for('assets.list_assets'))
 
@@ -640,7 +657,7 @@ def reorder_assets():
             else:
                 moved.update(unset__subcategory=1)
 
-    cache.delete_memoized(_fetch_assets_unfiltered)
+    _clear_asset_caches()
     return jsonify({'ok': True})
 
 
@@ -1170,7 +1187,7 @@ def import_qty_commit():
         })
 
     if updated:
-        cache.delete_memoized(_fetch_assets_unfiltered)
+        _clear_asset_caches()
 
     return jsonify({'ok': True, 'updated': updated, 'errors': errors})
 
@@ -1206,7 +1223,7 @@ def new_subcategory():
         # Only items not already in one of this category's sub-categories are pulled in.
         moved = Asset.objects(asset_type=at, serial_number__istartswith=prefix,
                               subcategory__nin=[x.name for x in existing]).update(set__subcategory=name)
-    cache.delete_memoized(_fetch_assets_unfiltered)
+    _clear_asset_caches()
     msg = t.get('flash_subcat_created', 'Sub-category "{name}" created.').format(name=name)
     if prefix:
         msg += ' ' + t.get('flash_subcat_moved', '{n} items were added to it.').format(n=moved)
@@ -1232,7 +1249,7 @@ def rename_subcategory(id):
             Asset.objects(asset_type=sc.asset_type, subcategory=old).update(set__subcategory=new)
             sc.name = new
             sc.save()
-            cache.delete_memoized(_fetch_assets_unfiltered)
+            _clear_asset_caches()
             flash(t.get('flash_subcat_renamed', 'Sub-category renamed to "{name}".').format(name=new), 'success')
     return _back_to_list()
 
@@ -1247,7 +1264,7 @@ def delete_subcategory(id):
     name = sc.name
     Asset.objects(asset_type=sc.asset_type, subcategory=name).update(unset__subcategory=1)
     sc.delete()
-    cache.delete_memoized(_fetch_assets_unfiltered)
+    _clear_asset_caches()
     flash(t.get('flash_subcat_deleted', 'Sub-category "{name}" deleted. Its items stay in the category.').format(name=name), 'warning')
     return _back_to_list()
 
@@ -1303,7 +1320,7 @@ def bulk_subcategory():
         if total < len(ids):
             msg += ' ' + t.get('flash_subcat_skipped', '{k} items from other categories were not moved.').format(k=len(ids) - total)
         flash(msg, 'success' if total else 'warning')
-    cache.delete_memoized(_fetch_assets_unfiltered)
+    _clear_asset_caches()
     return _back_to_list()
 
 
