@@ -19,7 +19,7 @@ RATE_FIELDS = [
     ('maintenance_factor', 0.5, 10.0),
     ('vat_factor', 1.0, 2.0),
 ]
-CREDIT_DEFAULT_NAME = 'צבי בלוי'
+CREDIT_DEFAULT_NAME = 'צבי בלוי ואור מוניס'
 CREDIT_DEFAULT_TITLE = 'צוות הנדסת רשת ספיר'
 
 AREAS = ['inventory', 'purchases', 'deliverables', 'allocations', 'pools', 'users', 'settings', 'system']
