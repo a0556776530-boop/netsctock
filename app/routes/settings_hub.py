@@ -26,6 +26,16 @@ AREAS = ['inventory', 'purchases', 'deliverables', 'allocations', 'pools', 'user
 LOG_PAGE = 50
 
 
+def clear_rate_caches():
+    """After a rate change: pages that show shekel prices must use the new rates straight away."""
+    try:
+        from app.utils.cache import cache
+        from app.routes.assets import _global_settings_json
+        cache.delete_memoized(_global_settings_json)
+    except Exception:
+        pass
+
+
 def credit():
     """Fixed credit line - shown in the footer, on the login screen and in Settings > About.
     Not editable from the UI on purpose."""
@@ -142,6 +152,7 @@ def register(bp):
         for k, v in changed.items():
             AppSetting.set(k, v)
         if changed:
+            clear_rate_caches()
             labels = {k: t.get('rate_' + k, k) for k, _, _ in RATE_FIELDS}
             audit('settings', 'rates', t.get('settings_tab_money', 'Money & rates'),
                   diff({k: before[k] for k in changed}, changed, labels))

@@ -153,8 +153,8 @@ class AssetForm(FlaskForm):
     manufacturer  = StringField('Manufacturer',    validators=[Optional(), Length(max=150)])
     subcategory_id = SelectField('Sub-category', coerce=str, validators=[Optional()])
     notes         = TextAreaField('Notes',         validators=[Optional()])
-    price_usd     = DecimalField('Price USD ($)',  validators=[Optional(), NumberRange(min=0)], places=0)
-    price_nis     = DecimalField('Price NIS (₪)',  validators=[Optional(), NumberRange(min=0)], places=0)
+    price_usd     = DecimalField('Price USD ($)',  validators=[Optional(), NumberRange(min=0)], places=None)  # keep cents
+    price_nis     = DecimalField('Price NIS (₪)',  validators=[Optional(), NumberRange(min=0)], places=None)
     quantity      = IntegerField('Stock Qty',      validators=[Optional(), NumberRange(min=0)])
     min_threshold = IntegerField('Min Threshold',  validators=[Optional(), NumberRange(min=0)])
     submit        = SubmitField('Save Asset')
@@ -532,7 +532,6 @@ def edit(id):
 
     if form.validate_on_submit():
         _before = _asset_snapshot(asset)
-        _old_price = asset.price_usd
         photo_data = request.form.get('photo_data', '').strip()
         asset.component_id  = (form.component_id.data or '').strip() or None
         asset.serial_number = form.serial_number.data.strip().upper()
@@ -555,13 +554,6 @@ def edit(id):
             return redirect(url_for('assets.edit', id=str(asset.id)))
         _clear_asset_caches()
         _changes = diff(_before, _asset_snapshot(asset))
-        if asset.price_usd != _old_price:
-            from app.utils.price_sync import sync_asset_price
-            _n = sync_asset_price(asset)
-            if _n:
-                cache.delete('est_list_pending'); cache.delete('est_list_budget'); cache.delete('est_active_pools')
-                _changes = (_changes + '; ' if _changes else '') + f'{_n} open allocation(s) re-priced'
-                flash(t.get('flash_allocs_repriced', '{n} open allocation(s) updated to the new price.').format(n=_n), 'info')
         if photo_data:
             _changes = (_changes + '; ' if _changes else '') + ('photo removed' if photo_data == 'REMOVE' else 'photo changed')
         if _changes:

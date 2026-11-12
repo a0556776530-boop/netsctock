@@ -44,7 +44,7 @@
         <div class="col-12 col-md-3">
           <label class="form-label fw-semibold">{{ t.purchase_col_amount }}</label>
           <input type="text" name="amount" id="amountInput" class="form-control font-monospace"
-                 value="{{ '{:,.2f}'.format(purchase.amount) if is_edit and purchase.amount else '' }}"
+                 value="{{ '{:,.2f}'.format(purchase.amount) if is_edit and purchase.amount else (form_data.get('amount', '') if form_data else '') }}"
                  placeholder="0" autocomplete="off" inputmode="decimal">
         </div>
 
@@ -53,7 +53,7 @@
           <select name="currency" class="form-select">
             {% for c in currencies %}
             {% set ckey = 'purchase_currency_' ~ c.lower().replace(' ', '_') %}
-            <option value="{{ c }}" {{ 'selected' if is_edit and purchase.currency == c else '' }}>
+            <option value="{{ c }}" {{ 'selected' if (is_edit and purchase.currency == c) or (not is_edit and form_data and form_data.get('currency') == c) else '' }}>
               {{ t[ckey] if ckey in t else c }}
             </option>
             {% endfor %}

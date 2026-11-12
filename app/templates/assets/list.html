@@ -657,9 +657,10 @@
               <!-- 9. Price (USD) -->
               <td class="small font-monospace fw-bold usd-cell" dir="ltr"
                   style="color:#146c43;"
-                  data-val="{{ '%.0f'|format(asset.price_usd|float) if asset.price_usd else '' }}">
+                  data-val="{{ asset.price_usd|float if asset.price_usd else '' }}">
                 {% if asset.price_usd %}
-                ${{ '{:,.0f}'.format(asset.price_usd|float) }}
+                {% set _p = asset.price_usd|float %}
+                ${{ '{:,.0f}'.format(_p) if _p == _p|round(0) else '{:,.2f}'.format(_p) }}
                 {% else %}<span class="text-muted fw-normal">—</span>
                 {% endif %}
               </td>
@@ -1098,29 +1099,33 @@
     }
   });
 
-  var canEdit = {{ 'true' if current_user.can_edit else 'false' }};
+  // only the super admin may change the global rates (same as Settings > Money & rates)
+  var canEdit = {{ 'true' if current_user.is_super_admin else 'false' }};
+  var pendingSettings = {};   // every changed key is sent together - none is lost
 
   function persistSetting(key, val) {
     if (!canEdit) return;
     var statusEl = document.getElementById('factorSaveStatus');
     if (statusEl) { statusEl.textContent = window._t.saving; statusEl.className = 'x-small text-muted fst-italic'; }
+    pendingSettings[key] = val;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
-      var payload = {};
-      payload[key] = val;
+      var payload = pendingSettings;
+      pendingSettings = {};
       fetch('/api/settings', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
         body:    JSON.stringify(payload),
       })
-      .then(function () {
+      .then(function (r) {
+        if (!r.ok) throw new Error('save failed');
         if (statusEl) { statusEl.textContent = window._t.saved; statusEl.className = 'x-small text-success'; }
         setTimeout(function () { if (statusEl) statusEl.textContent = ''; }, 2000);
       })
       .catch(function () {
         if (statusEl) { statusEl.textContent = window._t.saveFailed; statusEl.className = 'x-small text-danger'; }
       });
-    }, 700);
+    }, 1500);
   }
 
   function wirePopInput(inputEl, apiKey, setter, syncEl) {

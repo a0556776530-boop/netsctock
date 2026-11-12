@@ -1,11 +1,10 @@
-"""Keep allocations and pools in step with inventory prices.
+"""Keep pool charges in step with their allocations.
 
 Rules:
-- An OPEN allocation / price estimate (not withdrawn, not issued by the warehouse) always
-  uses the current inventory price. Changing an item's price updates it right away.
-- A CLOSED one (withdrawn or issued) keeps the prices it was closed with.
-- A pool's charge for an allocation always equals that allocation's current total;
-  the pool's consumed amount moves by the difference.
+- An allocation keeps the prices it was made with. Changing an item's price in the
+  inventory never touches existing allocations or pools.
+- A pool's charge for an allocation equals that allocation's own total (so editing its
+  quantities, moving it to another pool or deleting it adjusts the pool).
 """
 from bson import ObjectId
 
@@ -90,33 +89,3 @@ def link_pool(estimate, pool, user=None):
     matched = Pool.objects(id=pool.id, transactions__estimate__ne=estimate).update_one(
         inc__consumed_amount=amount, push__transactions=tx)
     return amount if matched else None
-
-
-def sync_asset_price(asset):
-    """An item's price changed: re-price every OPEN allocation/estimate that lists it,
-    and fix the pools they are charged to. Returns the number of allocations updated."""
-    from app.models.estimate import Estimate
-    new_price = asset.price_usd
-    if not new_price or new_price <= 0:
-        return 0           # price removed - keep what the allocations already have
-    new_price = float(new_price)
-    oid = _oid(asset.id)
-    vat = _vat()
-    col = Estimate._get_collection()
-    count = 0
-    for d in col.find({'items.asset': oid, 'status': {'$ne': 'withdrawn'},
-                       'warehouse_status': {'$ne': 'completed'}},
-                      {'items': 1, 'usd_rate': 1, 'maintenance_factor': 1}):
-        items = d.get('items') or []
-        changed = False
-        for it in items:
-            if it.get('asset') == oid and abs(float(it.get('unit_price_usd') or 0) - new_price) > 1e-9:
-                it['unit_price_usd'] = new_price
-                changed = True
-        if not changed:
-            continue
-        t_usd, t_nis = totals(items, d.get('usd_rate'), d.get('maintenance_factor'), vat)
-        col.update_one({'_id': d['_id']}, {'$set': {'items': items, 'total_usd': t_usd, 'total_nis': t_nis}})
-        sync_pools(d['_id'], t_nis, d.get('usd_rate'))
-        count += 1
-    return count

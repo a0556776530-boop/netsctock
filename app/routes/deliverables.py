@@ -27,6 +27,10 @@ def _fill(d, form):
     name = (form.get('name') or '').strip()
     if not name:
         return 'flash_name_required'
+    try:
+        _parse_amount(form.get('amount'))
+    except ValueError:
+        return 'flash_amount_invalid'
     status = form.get('status', d.status or STATUSES[0])
     currency = form.get('currency', d.currency or 'ILS')
     d.name = name[:200]

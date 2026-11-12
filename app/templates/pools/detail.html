@@ -251,7 +251,7 @@
   document.getElementById('linkModal').addEventListener('show.bs.modal', function() {
     results.innerHTML = '<div class="list-group-item text-muted small text-center py-3">'
       + '<span class="spinner-border spinner-border-sm me-2"></span>' + msgLoading + '</div>';
-    fetch('/pools/api/search-estimates')
+    fetch('/pools/api/search-estimates?currency={{ pool.currency or "ILS" }}')
       .then(r => r.json())
       .then(data => { allEstimates = data; renderList(data); })
       .catch(() => {
@@ -281,9 +281,8 @@
       return;
     }
     data.forEach(e => {
-      const nis = e.total_nis ? '₪' + Math.round(e.total_nis).toLocaleString('en-US') : '';
-      const usd = e.total_usd ? '$' + e.total_usd.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}) : '';
-      const amt = [nis, usd].filter(Boolean).join(' | ');
+      // exactly what this pool will be charged, in the pool's currency
+      const amt = e.charge ? '{{ pool.symbol }}' + e.charge.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}) : '';
       const item = document.createElement('button');
       item.type  = 'button';
       item.className = 'list-group-item list-group-item-action py-2';

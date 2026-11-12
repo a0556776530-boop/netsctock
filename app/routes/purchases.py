@@ -92,12 +92,45 @@ def _po_snapshot(p):
 
 
 def _parse_amount(val):
-    if not val:
+    """'5,000.50' -> 5000.5 (rounded to whole agorot/cents). Empty -> None.
+    Anything else that is not a normal non-negative number raises ValueError."""
+    from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+    s = str(val or '').replace(',', '').replace('₪', '').replace('$', '').replace(' ', '').replace(' ', '').strip()
+    if not s:
         return None
     try:
-        return float(str(val).replace(',', ''))
+        d = Decimal(s)
+    except InvalidOperation:
+        raise ValueError(val)
+    if not d.is_finite() or d < 0 or d > Decimal('1e13'):
+        raise ValueError(val)
+    return float(d.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
+
+
+def _amount_ok(val):
+    try:
+        _parse_amount(val)
+        return True
     except ValueError:
-        return None
+        return False
+
+
+def _merge_items(new_items, old_items):
+    """Keep what was already received (and the unit price) for items that stay on the order."""
+    old = {}
+    for it in old_items or []:
+        try:
+            old[str(it.asset.id)] = it
+        except Exception:
+            pass
+    for it in new_items:
+        prev = old.get(str(it.asset.id))
+        if prev:
+            it.received_qty = prev.received_qty or 0
+            it.unit_price = prev.unit_price or 0
+            if it.quantity < it.received_qty:
+                it.quantity = it.received_qty
+    return new_items
 
 
 def _grouped_assets():
@@ -188,8 +221,10 @@ def new_purchase():
                 currency = 'ILS'
 
             name = request.form.get('name', '').strip()
-            if not name:
-                flash(t.get('flash_name_required', 'Purchase name is required.'), 'danger')
+            amount_ok = _amount_ok(request.form.get('amount'))
+            if not name or not amount_ok:
+                flash(t.get('flash_name_required', 'Purchase name is required.') if not name
+                      else t.get('flash_amount_invalid', 'The amount is not a valid number.'), 'danger')
                 # Build prefill_items so the items list is preserved
                 asset_ids = request.form.getlist('item_asset_id')
                 quantities = request.form.getlist('item_quantity')
@@ -308,6 +343,9 @@ def edit(id):
         if not name:
             flash(t.get('flash_name_required', 'Task name is required.'), 'danger')
             return redirect(url_for('purchases.edit', id=purchase.id))
+        if not _amount_ok(request.form.get('amount')):
+            flash(t.get('flash_amount_invalid', 'The amount is not a valid number.'), 'danger')
+            return redirect(url_for('purchases.edit', id=purchase.id))
         _before = _po_snapshot(purchase)
         purchase.name            = name
         purchase.bom_date        = _parse_date(request.form.get('bom_date'))
@@ -321,7 +359,7 @@ def edit(id):
         purchase.status          = status
         purchase.bom_file        = bom_filename
         purchase.order_file      = order_filename
-        purchase.items           = _parse_items(request.form, assets_by_id)
+        purchase.items           = _merge_items(_parse_items(request.form, assets_by_id), purchase.items)
         try:
             purchase.save()
             _invalidate_purchases_cache()

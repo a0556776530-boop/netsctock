@@ -47,6 +47,7 @@ class Estimate(me.Document):
     valid_until        = me.DateField()
     usd_rate           = me.FloatField(default=3.0)
     maintenance_factor = me.FloatField(default=1.7)
+    vat_factor         = me.FloatField()   # VAT at the time the allocation was made
     total_nis          = me.FloatField()
     total_usd          = me.FloatField()   # stored so list view doesn't need items
     created_by         = me.ReferenceField('User')
@@ -59,6 +60,22 @@ class Estimate(me.Document):
 
     pool  = me.ReferenceField('Pool', null=True)
     items = me.EmbeddedDocumentListField(EstimateItem)
+
+    @property
+    def vat(self):
+        """The VAT this allocation was priced with. Older records did not store it:
+        it is worked out from their own saved totals (falls back to 1.18)."""
+        if self.vat_factor:
+            return float(self.vat_factor)
+        try:
+            base = float(self.total_usd or 0) * float(self.usd_rate or 0) * float(self.maintenance_factor or 1.7)
+            if base > 0 and self.total_nis:
+                v = round(float(self.total_nis) / base, 2)
+                if 1.0 <= v <= 2.0:
+                    return v
+        except Exception:
+            pass
+        return 1.18
 
     @property
     def formatted_total_usd(self):

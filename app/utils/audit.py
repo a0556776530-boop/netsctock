@@ -12,6 +12,8 @@ def _fmt(v):
     if v is None or v == '':
         return '—'
     if isinstance(v, float):
+        if v != v or v in (float('inf'), float('-inf')):
+            return str(v)
         return ('{:,.2f}'.format(v)).rstrip('0').rstrip('.') if v != int(v) else '{:,}'.format(int(v))
     return str(v)
 

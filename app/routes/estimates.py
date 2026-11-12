@@ -289,6 +289,7 @@ def new_estimate():
             valid_until=validity,
             usd_rate=usd_rate,
             maintenance_factor=maint_factor,
+            vat_factor=vat_factor,
             record_type=record_type,
             pool=selected_pool,
             created_by=current_user._get_current_object(),
@@ -382,8 +383,7 @@ def detail(id):
     # Warehouse workers can only view allocations
     if current_user.is_warehouse and rec_type != 'allocation':
         abort(403)
-    vat_factor = float(AppSetting.get('vat_factor') or 1.18)
-    return render_template('estimates/detail.html', estimate=estimate, vat_factor=vat_factor)
+    return render_template('estimates/detail.html', estimate=estimate, vat_factor=estimate.vat)
 
 
 @estimates_bp.route('/<id>/withdraw', methods=['POST'])
@@ -442,7 +442,7 @@ def edit(id):
         abort(403)
     estimate   = get_or_404(Estimate, id)
     usd_rate   = float(estimate.usd_rate)
-    vat_factor = float(AppSetting.get('vat_factor') or 1.18)
+    vat_factor = estimate.vat          # the VAT the allocation was made with, not today's
 
     if request.method == 'POST':
         _before = _est_snap(estimate)
@@ -477,15 +477,14 @@ def edit(id):
         estimate.task_name    = task_name
         estimate.project_name = project_name or None
         estimate.warehouse_notes = (request.form.get('warehouse_notes') or '').strip()[:1000] or None
-        # closed (withdrawn / issued) allocations keep the prices they were closed with
-        is_closed = estimate.status == 'withdrawn' or estimate.warehouse_status == 'completed'
+        # items already in the allocation keep the price they had when it was made;
+        # only newly added items take today's inventory price
         kept_prices = {}
-        if is_closed:
-            for it in estimate.items:
-                try:
-                    kept_prices[str(it.asset.id)] = it.unit_price_usd
-                except Exception:
-                    pass
+        for it in estimate.items:
+            try:
+                kept_prices[str(it.asset.id)] = it.unit_price_usd
+            except Exception:
+                pass
         estimate.items        = []
 
         total_nis = 0.0
@@ -496,9 +495,12 @@ def edit(id):
             except (KeyError, ValueError, TypeError):
                 continue
             asset = Asset.objects(id=asset_id).first()
-            if not asset or not asset.price_usd:
+            unit_usd = kept_prices.get(asset_id)
+            if unit_usd is None and asset:
+                unit_usd = asset.price_usd
+            if not asset or not unit_usd:
                 continue
-            unit_usd  = float(kept_prices.get(asset_id) or asset.price_usd)
+            unit_usd  = float(unit_usd)
             line_nis  = round(unit_usd * usd_rate * maint_factor * vat_factor * qty, 2)
             total_nis += line_nis
             estimate.items.append(EstimateItem(asset=asset, quantity=qty, unit_price_usd=unit_usd))
@@ -518,6 +520,7 @@ def edit(id):
             if not (new_pool is None and old_pool is not None and old_pool.is_active is False):
                 pool_moved = (getattr(new_pool, 'id', None) != getattr(old_pool, 'id', None))
                 estimate.pool = new_pool
+        estimate.vat_factor = vat_factor
         estimate.total_nis = round(total_nis, 2)
         estimate.total_usd = round(sum((item.unit_price_usd or 0) * item.quantity for item in estimate.items), 2)
         try:
@@ -543,14 +546,27 @@ def edit(id):
         return redirect(url_for('estimates.detail', id=str(estimate.id)))
 
     assets_list = _priced_assets_for_form()
-    if estimate.status == 'withdrawn' or estimate.warehouse_status == 'completed':
-        frozen = {}
-        for it in estimate.items:
+    frozen = {}
+    for it in estimate.items:
+        try:
+            frozen[str(it.asset.id)] = it.unit_price_usd
+        except Exception:
+            pass
+    assets_list = [dict(a, price_usd=float(frozen[a['id']])) if frozen.get(a['id']) else a for a in assets_list]
+    # an item whose inventory price was removed must stay in the allocation at its own price
+    listed = {a['id'] for a in assets_list}
+    for it in estimate.items:
+        a = it.safe_asset
+        if a and str(a.id) not in listed and it.unit_price_usd:
             try:
-                frozen[str(it.asset.id)] = it.unit_price_usd
+                atype = a.asset_type.name if a.asset_type else ''
             except Exception:
-                pass
-        assets_list = [dict(a, price_usd=float(frozen[a['id']])) if frozen.get(a['id']) else a for a in assets_list]
+                atype = ''
+            assets_list.append({'id': str(a.id), 'component_id': a.component_id or '', 'serial_number': a.serial_number,
+                                'model': a.model or '', 'manufacturer': a.manufacturer or '', 'type': atype,
+                                'price_usd': float(it.unit_price_usd),
+                                'quantity': a.quantity if a.quantity is not None else 0})
+            listed.add(str(a.id))
 
     selected_list = [{
         'asset_id': str(item.asset.id) if item.asset else None,
@@ -584,7 +600,7 @@ def export_csv(id):
     w.writerow(['Part No.','Description','Type','Qty','Unit Price (USD)','Unit Price (ILS)','Line Total (ILS)'])
     rate       = float(estimate.usd_rate)
     factor     = float(estimate.maintenance_factor or 1.7)
-    vat        = float(AppSetting.get('vat_factor') or 1.18)
+    vat        = estimate.vat
     for item in estimate.items:
         # Resolve asset safely — it may be a dangling reference if the asset was deleted
         try:
@@ -600,7 +616,7 @@ def export_csv(id):
 
         unit_usd = float(item.unit_price_usd) if item.unit_price_usd else 0.0
         unit_ils = round(unit_usd * rate * factor * vat, 2)
-        line_ils = round(unit_ils * item.quantity, 2)
+        line_ils = round(unit_usd * rate * factor * vat * item.quantity, 2)   # same rounding as the saved total
         w.writerow([_csv_safe(sn), _csv_safe(model), _csv_safe(atype), item.quantity,
                     f'{unit_usd:.2f}', f'{unit_ils:.2f}', f'{line_ils:.2f}'])
     w.writerow([])
@@ -619,6 +635,9 @@ def warehouse_complete(id):
     if not current_user.is_warehouse and not current_user.is_admin:
         abort(403)
     estimate = get_or_404(Estimate, id)
+    if estimate.status == 'withdrawn' or estimate.record_type == 'estimate' or estimate.warehouse_status == 'completed':
+        flash('לא ניתן לסמן כבוצע — ההקצאה אינה פעילה.', 'warning')
+        return redirect(url_for('estimates.list_estimates'))
     estimate.warehouse_status = 'completed'
     estimate.warehouse_completed_at = datetime.now(timezone(timedelta(hours=3))).replace(tzinfo=None)
     estimate.warehouse_completed_by = current_user.name

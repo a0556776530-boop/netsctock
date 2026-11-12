@@ -113,7 +113,7 @@
               {{ form.price_usd.label(class="form-label fw-semibold") }}
               <div class="input-group">
                 <span class="input-group-text">$</span>
-                {{ form.price_usd(class="form-control", type="text", inputmode="numeric",
+                {{ form.price_usd(class="form-control", type="text", inputmode="decimal",
                                    id="priceUsd", placeholder="0", autocomplete="off") }}
               </div>
             </div>
@@ -224,7 +224,7 @@
       return;
     }
     const nis = Math.round(usd * USD_BASE * BINA * factor * VAT * 100) / 100;
-    if (nisInput)   nisInput.value = Math.round(nis);
+    if (nisInput)   nisInput.value = nis.toFixed(2);
     if (nisDisplay) nisDisplay.textContent = nis.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     // Show how the number is built, so it is never a surprise
     const bd = document.getElementById('nisBreakdown');

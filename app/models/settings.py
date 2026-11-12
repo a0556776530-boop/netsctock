@@ -2,7 +2,7 @@ import time
 import mongoengine as me
 
 _cache: dict = {}  # key -> (value, expires_at)
-_TTL = 60  # seconds
+_TTL = 3  # seconds - short on purpose: several server workers must all see a rate change at once
 
 # Fallback defaults — user can override these via the UI (stored in AppSetting)
 USD_BASE_RATE: float = 3.6

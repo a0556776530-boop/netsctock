@@ -47,7 +47,13 @@ def create_app(config_class=Config):
     bcrypt.init_app(app)
     csrf.init_app(app)
     limiter.init_app(app)
-    cache.init_app(app, config={'CACHE_TYPE': 'SimpleCache', 'CACHE_DEFAULT_TIMEOUT': 60})
+    # One cache on disk shared by every server worker, so a change made through one worker
+    # (a price, a rate) is not hidden by another worker's stale copy.
+    import hashlib, os as _os, tempfile
+    _cache_dir = _os.path.join(tempfile.gettempdir(), 'netstock-cache-' + hashlib.sha1(
+        str(MONGO_URI or 'default').encode()).hexdigest()[:10])
+    cache.init_app(app, config={'CACHE_TYPE': 'FileSystemCache', 'CACHE_DIR': _cache_dir,
+                                'CACHE_THRESHOLD': 3000, 'CACHE_DEFAULT_TIMEOUT': 60})
 
     # Jinja2 globals — set once at startup, zero per-request cost
     app.jinja_env.globals['avatar_color'] = _avatar_color

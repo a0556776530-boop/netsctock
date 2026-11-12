@@ -105,6 +105,9 @@ def edit_pool(id):
         pool.name         = form.name.data.strip()
         pool.emf_number   = new_emf
         pool.total_amount = float(form.total_amount.data)
+        if form.currency.data != pool.currency and pool.transactions:
+            flash('לא ניתן לשנות מטבע לפול שכבר יש בו חיובים — הסכומים הקיימים רשומים במטבע הנוכחי.', 'danger')
+            return render_template('pools/form.html', form=form, pool=pool)
         pool.currency     = form.currency.data
         pool.notes        = form.notes.data.strip() if form.notes.data else ''
         try:
@@ -154,8 +157,11 @@ def search_estimates():
         base = base & search
 
     results = []
+    from app.utils.price_sync import charge_for
+    pool_cur = request.args.get('currency') or 'ILS'
     for e in Estimate.objects(base).order_by('-allocation_number').limit(100):
         results.append({
+            'charge':            charge_for(pool_cur, e.total_nis, e.usd_rate),
             'id':                str(e.id),
             'task_name':         e.task_name,
             'project_name':      e.project_name or '',
@@ -188,8 +194,12 @@ def link_estimate(id):
         flash('הקצאה לא נמצאה.', 'danger')
         return redirect(url_for('pools.detail', id=id))
 
-    from app.utils.exchange import get_usd_to_nis
-    usd_rate = get_usd_to_nis()
+    usd_rate = float(estimate.usd_rate or 0)   # the rate the allocation was priced with
+
+    other = Pool.objects(transactions__estimate=estimate.id, id__ne=pool.id).only('name').first()
+    if other:
+        flash(f'ההקצאה כבר מחויבת בפול "{other.name}". כדי להעביר אותה, ערוך את ההקצאה ובחר את הפול החדש.', 'warning')
+        return redirect(url_for('pools.detail', id=id))
 
     from app.utils.price_sync import charge_for
     amount = charge_for(pool.currency, estimate.total_nis, estimate.usd_rate)
