@@ -191,7 +191,8 @@ def link_estimate(id):
     from app.utils.exchange import get_usd_to_nis
     usd_rate = get_usd_to_nis()
 
-    amount = float(estimate.total_nis or 0) if pool.currency == 'ILS' else float(estimate.total_usd or 0)
+    from app.utils.price_sync import charge_for
+    amount = charge_for(pool.currency, estimate.total_nis, estimate.usd_rate)
 
     if amount <= 0:
         flash('להקצאה אין סכום לחיוב.', 'danger')
@@ -216,6 +217,12 @@ def link_estimate(id):
         flash('הקצאה זו כבר מקושרת לפול זה.', 'warning')
         return redirect(url_for('pools.detail', id=id))
 
+    try:
+        has_pool = bool(estimate.pool)
+    except Exception:          # points at a pool that no longer exists
+        has_pool = False
+    if not has_pool:
+        Estimate.objects(id=estimate.id).update_one(set__pool=pool)
     audit('pools', 'link', pool.name, f'allocation {getattr(estimate, "allocation_number", "")} {estimate.task_name}: charged {amount:,.2f}')
     flash(f'הקצאה קושרה. חויב {pool.fmt(amount)} מהפול.', 'success')
     fresh = Pool.objects(id=pool.id).first()
@@ -255,6 +262,7 @@ def unlink_estimate(id, tx_index):
             }
         )
         if result.modified_count:
+            Estimate.objects(id=est_id, pool=pool.id).update_one(unset__pool=True)
             audit('pools', 'unlink', pool.name, f'refunded {amount:,.2f}')
             flash(f'קישור בוטל. {pool.fmt(amount)} הוחזרו לפול.', 'success')
         else:

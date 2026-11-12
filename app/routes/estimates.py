@@ -477,6 +477,15 @@ def edit(id):
         estimate.task_name    = task_name
         estimate.project_name = project_name or None
         estimate.warehouse_notes = (request.form.get('warehouse_notes') or '').strip()[:1000] or None
+        # closed (withdrawn / issued) allocations keep the prices they were closed with
+        is_closed = estimate.status == 'withdrawn' or estimate.warehouse_status == 'completed'
+        kept_prices = {}
+        if is_closed:
+            for it in estimate.items:
+                try:
+                    kept_prices[str(it.asset.id)] = it.unit_price_usd
+                except Exception:
+                    pass
         estimate.items        = []
 
         total_nis = 0.0
@@ -489,7 +498,7 @@ def edit(id):
             asset = Asset.objects(id=asset_id).first()
             if not asset or not asset.price_usd:
                 continue
-            unit_usd  = float(asset.price_usd)
+            unit_usd  = float(kept_prices.get(asset_id) or asset.price_usd)
             line_nis  = round(unit_usd * usd_rate * maint_factor * vat_factor * qty, 2)
             total_nis += line_nis
             estimate.items.append(EstimateItem(asset=asset, quantity=qty, unit_price_usd=unit_usd))
@@ -498,7 +507,17 @@ def edit(id):
             flash('לא ניתן לשמור הצעה ללא פריטים. הוסף לפחות פריט אחד.', 'danger')
             return redirect(url_for('estimates.edit', id=str(estimate.id)))
 
-        estimate.pool      = Pool.objects(id=pool_id, is_active=True).first() if pool_id else None
+        try:
+            old_pool = estimate.pool
+        except Exception:
+            old_pool = None
+        pool_moved = False
+        if 'pool_id' in request.form:
+            new_pool = Pool.objects(Q(id=pool_id) & (Q(is_active=True) | Q(is_active__exists=False))).first() if pool_id else None
+            # an inactive pool is not in the dropdown - an empty choice must not silently drop it
+            if not (new_pool is None and old_pool is not None and old_pool.is_active is False):
+                pool_moved = (getattr(new_pool, 'id', None) != getattr(old_pool, 'id', None))
+                estimate.pool = new_pool
         estimate.total_nis = round(total_nis, 2)
         estimate.total_usd = round(sum((item.unit_price_usd or 0) * item.quantity for item in estimate.items), 2)
         try:
@@ -510,6 +529,12 @@ def edit(id):
             except NotUniqueError:
                 flash('מספר הקצאה נתפס במקביל. נסה שוב.', 'danger')
                 return redirect(url_for('estimates.edit', id=str(estimate.id)))
+        from app.utils.price_sync import sync_pools, unlink_pools, link_pool
+        if pool_moved:
+            unlink_pools(estimate.id, keep_pool_id=getattr(estimate.pool, 'id', None))
+            if estimate.pool:
+                link_pool(estimate, estimate.pool, current_user._get_current_object())
+        sync_pools(estimate.id, estimate.total_nis, estimate.usd_rate)
         _invalidate_list_cache()
         _ch = diff(_before, _est_snap(estimate))
         if _ch:
@@ -518,6 +543,14 @@ def edit(id):
         return redirect(url_for('estimates.detail', id=str(estimate.id)))
 
     assets_list = _priced_assets_for_form()
+    if estimate.status == 'withdrawn' or estimate.warehouse_status == 'completed':
+        frozen = {}
+        for it in estimate.items:
+            try:
+                frozen[str(it.asset.id)] = it.unit_price_usd
+            except Exception:
+                pass
+        assets_list = [dict(a, price_usd=float(frozen[a['id']])) if frozen.get(a['id']) else a for a in assets_list]
 
     selected_list = [{
         'asset_id': str(item.asset.id) if item.asset else None,
@@ -628,7 +661,10 @@ def delete(id):
         abort(403)
     estimate = get_or_404(Estimate, id)
     name = estimate.task_name
-    audit('allocations', 'delete', _est_label(estimate), f'total ${estimate.total_usd or 0:,.2f}')
+    from app.utils.price_sync import unlink_pools
+    refunded = unlink_pools(estimate.id)
+    extra = ''.join(f'; refunded {a:,.2f} to pool {n}' for n, a in refunded)
+    audit('allocations', 'delete', _est_label(estimate), f'total ${estimate.total_usd or 0:,.2f}{extra}')
     estimate.delete()
     _invalidate_list_cache()
     flash(f'Estimate "{name}" deleted.', 'info')
