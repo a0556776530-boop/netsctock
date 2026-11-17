@@ -613,7 +613,7 @@ TRANSLATIONS = {
         'clear_search_title':     'Clear search',
         # ── Extra column headers ──────────────────────────────────────────────
         'col_commitments':        'Commitments',
-        'col_commitments_tip':    'Sum of quantities in open Pending estimates',
+        'col_commitments_tip':    'Total quantity in active allocations and estimates',
         'col_after_commitments':  'After Commitments',
         'col_in_purchase':        'In Purchase',
         'col_in_purchase_tip':    'Qty in active (non-received) purchase orders',
@@ -1486,7 +1486,7 @@ TRANSLATIONS = {
         'clear_search_title':     'נקה חיפוש',
         # ── כותרות עמודות ─────────────────────────────────────────────────────
         'col_commitments':        'התחייבויות',
-        'col_commitments_tip':    'סכום כמויות בהצעות מחיר פתוחות',
+        'col_commitments_tip':    'סך הכמויות בהקצאות ובאומדנים פעילים',
         'col_after_commitments':  'לאחר התחייבויות',
         'col_in_purchase':        'ברכש',
         'col_in_purchase_tip':    'כמות בהזמנות רכש פעילות (לא התקבלו עדיין)',

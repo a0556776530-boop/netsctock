@@ -48,6 +48,14 @@ def _invalidate_list_cache():
     cache.delete('est_list_pending')
     cache.delete('est_list_budget')
     cache.delete('est_active_pools')
+    # Commitments (inventory list + dashboard) count active allocations and estimates — refresh now
+    try:
+        from app.routes.assets import _assets_aggregations
+        from app.routes.main import _dashboard_data, _expiring_estimates
+        for fn in (_assets_aggregations, _dashboard_data, _expiring_estimates):
+            cache.delete_memoized(fn)
+    except Exception:
+        pass
 
 
 def _active_pools():

@@ -35,7 +35,7 @@ def _assets_aggregations():
 
     commitments = {str(r['_id']): r['total']
                    for r in Estimate._get_collection().aggregate([
-                       {'$match': {'status': 'pending', 'record_type': {'$ne': 'estimate'}}},
+                       {'$match': {'status': 'pending'}},   # active allocations AND estimates
                        {'$unwind': '$items'},
                        {'$match': {'items.asset': {'$exists': True, '$ne': None}}},
                        {'$group': {'_id': '$items.asset', 'total': {'$sum': '$items.quantity'}}},

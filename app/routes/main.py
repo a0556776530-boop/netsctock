@@ -178,7 +178,7 @@ def _dashboard_data():
 
     dash_commitments = {str(r['_id']): r['total']
                         for r in Estimate._get_collection().aggregate([
-                            {'$match': {'status': 'pending', 'record_type': {'$ne': 'estimate'}}},
+                            {'$match': {'status': 'pending'}},   # active allocations AND estimates
                             {'$unwind': '$items'},
                             {'$match': {'items.asset': {'$exists': True, '$ne': None}}},
                             {'$group': {'_id': '$items.asset', 'total': {'$sum': '$items.quantity'}}},
@@ -219,7 +219,7 @@ def _dashboard_data():
     purchases_pipeline = [(s, purchase_status_counts.get(s, 0)) for s in PURCHASE_STATUSES]
 
     _rows = list(Estimate._get_collection().aggregate([
-        {'$match': {'status': 'pending', 'record_type': {'$ne': 'estimate'}}},
+        {'$match': {'status': 'pending'}},   # active allocations AND estimates
         {'$unwind': '$items'},
         {'$match': {'items.asset': {'$exists': True, '$ne': None}}},
         {'$group': {'_id': '$items.asset', 'committed': {'$sum': '$items.quantity'}}},
