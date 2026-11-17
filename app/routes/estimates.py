@@ -383,7 +383,18 @@ def detail(id):
     # Warehouse workers can only view allocations
     if current_user.is_warehouse and rec_type != 'allocation':
         abort(403)
-    return render_template('estimates/detail.html', estimate=estimate, vat_factor=estimate.vat)
+    return render_template('estimates/detail.html', estimate=estimate, vat_factor=estimate.vat,
+                           pool_charged=_pool_charged(estimate))
+
+
+def _pool_charged(estimate):
+    """Is this allocation linked to / charged to any pool?"""
+    if Pool.objects(transactions__estimate=estimate.id).only('id').first():
+        return True
+    try:
+        return bool(estimate.pool)
+    except Exception:
+        return False
 
 
 @estimates_bp.route('/<id>/withdraw', methods=['POST'])
@@ -671,6 +682,30 @@ def convert_to_allocation(id):
     audit('allocations', 'convert', _est_label(estimate), 'estimate → allocation')
     flash(f'Estimate "{estimate.task_name}" transferred to allocations list.', 'success')
     return redirect(url_for('estimates.list_estimates'))
+
+
+@estimates_bp.route('/<id>/convert-to-estimate', methods=['POST'])
+@login_required
+def convert_to_estimate(id):
+    """Active allocation -> price estimate (super admin). Not when it is linked to a pool -
+    a pool allocation is a real allocation. Prices, number and items stay as they are."""
+    if not current_user.is_super_admin:
+        abort(403)
+    t = getattr(g, 't', {})
+    estimate = get_or_404(Estimate, id)
+    if (estimate.record_type == 'estimate' or estimate.status != 'pending'
+            or estimate.warehouse_status == 'completed'):
+        flash(t.get('convert_to_estimate_not_active', 'Only an active allocation can be moved to estimates.'), 'warning')
+        return redirect(url_for('estimates.detail', id=str(estimate.id)))
+    if _pool_charged(estimate):
+        flash(t.get('convert_to_estimate_pool_block', 'An allocation linked to a pool cannot become an estimate.'), 'warning')
+        return redirect(url_for('estimates.detail', id=str(estimate.id)))
+    estimate.record_type = 'estimate'
+    estimate.save()
+    _invalidate_list_cache()
+    audit('allocations', 'convert', _est_label(estimate), 'allocation → estimate')
+    flash(t.get('flash_converted_to_estimate', 'Moved to estimates.'), 'success')
+    return redirect(url_for('estimates.detail', id=str(estimate.id)))
 
 
 @estimates_bp.route('/<id>/delete', methods=['POST'])

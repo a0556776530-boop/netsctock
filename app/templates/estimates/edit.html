@@ -161,6 +161,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/smart_search.js') }}?v={{ site_credit.version }}"></script>
 <script>
 (function () {
   // RATE = stored effective rate for this estimate (USD_BASE × BINA at creation time)
@@ -191,18 +192,12 @@
   }
 
   function renderCatalogue(q) {
-    q = (q || '').toLowerCase();
     var tbody = document.getElementById('assetTableBody');
     var html  = '';
     var shown = 0;
-    ASSETS.forEach(function (a) {
-      if (q && !(
-        a.serial_number.toLowerCase().includes(q) ||
-        a.model.toLowerCase().includes(q) ||
-        a.manufacturer.toLowerCase().includes(q) ||
-        a.component_id.toLowerCase().includes(q) ||
-        a.type.toLowerCase().includes(q)
-      )) return;
+    SmartSearch.filter(q, ASSETS, function (a) {
+      return [a.serial_number, a.component_id, a.model, a.manufacturer, a.type];
+    }).forEach(function (a) {
       shown++;
       var added = !!sel[a.id];
       var stockBadge = a.quantity > 0

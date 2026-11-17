@@ -1000,6 +1000,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/smart_search.js') }}?v={{ site_credit.version }}"></script>
 <script src="{{ url_for('static', filename='vendor/sortable.min.js') }}"></script>
 <script>
 (function () {
@@ -1340,9 +1341,10 @@
     var gCnt = {}, sCnt = {}, total = 0;
     tabCounts = {}; subCounts = {};
 
-    document.querySelectorAll('tr[data-asset-row]').forEach(function (row) {
-      var text = row.getAttribute('data-q') || '';
-      var matchesText   = !ql || text.indexOf(ql) !== -1;
+    var allRows = Array.prototype.slice.call(document.querySelectorAll('tr[data-asset-row]'));
+    var hits = ql ? new Set(SmartSearch.filter(q, allRows, function (r) { return [r.getAttribute('data-q') || '']; })) : null;
+    allRows.forEach(function (row) {
+      var matchesText   = !hits || hits.has(row);
       var matchesStatus = currentStatusFilter === 'all' || row.getAttribute('data-status') === currentStatusFilter;
       var rg = row.getAttribute('data-group');
       var passBase = matchesText && matchesStatus;

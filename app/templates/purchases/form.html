@@ -256,6 +256,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/smart_search.js') }}?v={{ site_credit.version }}"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
   function esc(s) {
@@ -321,11 +322,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
   // Search filter
   search.addEventListener('input', function () {
-    var q = this.value.toLowerCase();
+    var q = this.value.trim();
     var added = addedIds();
-    pickerBody.querySelectorAll('.asset-option').forEach(function (r) {
+    var opts = Array.prototype.slice.call(pickerBody.querySelectorAll('.asset-option'));
+    var hits = q ? new Set(SmartSearch.filter(q, opts, function (r) { return [r.dataset.q || '']; })) : null;
+    opts.forEach(function (r) {
       if (added.has(r.dataset.id)) { r.style.display = 'none'; return; }
-      r.style.display = (!q || r.dataset.q.indexOf(q) !== -1) ? '' : 'none';
+      r.style.display = (!hits || hits.has(r)) ? '' : 'none';
     });
     // Hide category headers with no visible assets
     pickerBody.querySelectorAll('[data-category-row]').forEach(function (hdr) {
