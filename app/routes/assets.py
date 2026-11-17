@@ -483,6 +483,81 @@ def new_asset():
                            title=t.get('form_title_register_asset', 'Register New Asset'))
 
 
+# ── Commitments drill-down ───────────────────────────────────────────────────
+
+def _commitment_breakdown(asset_id):
+    """Which active allocations / estimates hold this item, and how many units each.
+
+    Uses the same rule as the "Commitments" column (status == 'pending', any
+    record type), so the rows always add up to the number shown in the list.
+    Budget estimates are super-admin only: other users get just their total.
+    """
+    from datetime import date, datetime as _dt
+    from bson import ObjectId
+    from app.models.estimate import Estimate
+    try:
+        oid = ObjectId(str(asset_id))
+    except Exception:
+        return None
+    today = date.today()
+    can_see_estimates = current_user.is_super_admin
+    rows, hidden_n, hidden_qty, alloc_qty, est_qty = [], 0, 0, 0, 0
+    cur = Estimate._get_collection().find(
+        {'status': 'pending', 'items.asset': oid},
+        {'record_type': 1, 'allocation_number': 1, 'project_name': 1, 'task_name': 1, 'items': 1,
+         'created_date': 1, 'created_at': 1, 'valid_until': 1, 'warehouse_status': 1})
+    for d in cur:
+        qty = sum(int(i.get('quantity') or 0) for i in (d.get('items') or []) if i.get('asset') == oid)
+        if qty <= 0:
+            continue
+        kind = 'estimate' if d.get('record_type') == 'estimate' else 'allocation'
+        if kind == 'estimate':
+            est_qty += qty
+            if not can_see_estimates:
+                hidden_n += 1
+                hidden_qty += qty
+                continue
+        else:
+            alloc_qty += qty
+        vu = d.get('valid_until')
+        vu_d = vu.date() if isinstance(vu, _dt) else vu
+        created = d.get('created_date') or d.get('created_at')
+        rows.append({
+            'id': str(d['_id']),
+            'kind': kind,
+            'number': d.get('allocation_number') or '',
+            'project': (d.get('project_name') or '').strip(),
+            'requester': (d.get('task_name') or '').strip(),
+            'qty': qty,
+            'created': created.strftime('%d/%m/%Y') if created else '',
+            'created_sort': created.isoformat() if created else '',
+            'valid_until': vu_d.strftime('%d/%m/%Y') if vu_d else '',
+            'expired': bool(vu_d and vu_d < today),
+            'issued': kind == 'allocation' and d.get('warehouse_status') == 'completed',
+            'url': url_for('estimates.detail', id=str(d['_id'])),
+        })
+    # allocations first, newest first inside each group
+    rows.sort(key=lambda r: r['created_sort'], reverse=True)
+    rows.sort(key=lambda r: 0 if r['kind'] == 'allocation' else 1)
+    return {
+        'rows': rows,
+        'total': alloc_qty + est_qty,
+        'alloc_qty': alloc_qty,
+        'est_qty': est_qty,
+        'hidden_n': hidden_n,
+        'hidden_qty': hidden_qty,
+    }
+
+
+@assets_bp.route('/<id>/commitments')
+@login_required
+def asset_commitments(id):
+    data = _commitment_breakdown(id)
+    if data is None:
+        abort(404)
+    return jsonify(data)
+
+
 # ── Detail ───────────────────────────────────────────────────────────────────
 
 @assets_bp.route('/<id>')
@@ -501,6 +576,7 @@ def detail(id):
         asset=asset, events=events,
         open_purchases=open_purchases,
         closed_purchases=closed_purchases,
+        commit=_commitment_breakdown(asset.id),
     )
 
 

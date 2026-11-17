@@ -550,6 +550,7 @@
                 data-q="{{ ((asset.component_id or '') ~ ' ' ~ asset.serial_number ~ ' ' ~ (asset.model or '') ~ ' ' ~ (asset.manufacturer or '') ~ ' ' ~ (asset.barcode or '') ~ ' ' ~ (asset.subcategory or '')) | lower }}"
                 data-status="{{ asset.status }}"
                 data-type="{{ asset._resolved_type_id }}"
+                {% if committed > 0 %}data-has-commit="1"{% endif %}
                 style="{{ 'background-color:#fff5f5;' if is_low else '' }}"
                 data-preview='{{ {
                   "id":           asset.component_id or "",
@@ -600,7 +601,11 @@
 
               <!-- 5. Commitments -->
               <td class="text-center small">
-                {{ committed if committed > 0 else '—' }}
+                {% if committed > 0 %}
+                <button type="button" class="commit-pill" data-commit-open title="{{ t.commit_click_hint }}">
+                  {{ committed }}<i class="bi bi-list-ul" style="font-size:.75rem;"></i>
+                </button>
+                {% else %}<span class="text-muted">—</span>{% endif %}
               </td>
 
               <!-- 6. After Commitments -->
@@ -904,6 +909,38 @@
 })();
 </script>
 {% endif %}
+<!-- ── Commitments drill-down: which allocations / estimates hold the item ─ -->
+<style>
+  .commit-pill { border:none; background:#e0e7ff; color:#3730a3; font-weight:700; border-radius:999px;
+                 padding:2px 10px; font-size:.8rem; line-height:1.4; cursor:pointer; display:inline-flex; align-items:center; gap:4px; }
+  .commit-pill:hover, .commit-pill:focus-visible { background:#c7d2fe; outline:none; box-shadow:0 0 0 3px rgba(99,102,241,.25); }
+  tr[data-has-commit] { cursor:pointer; }
+  #commitModal .commit-row { cursor:pointer; }
+  #commitModal .commit-row:hover td { background:#f5f7ff; }
+  #commitModal .commit-group { font-size:.75rem; font-weight:700; letter-spacing:.05em; color:#64748b; padding:10px 4px 4px; }
+</style>
+<div class="modal fade" id="commitModal" tabindex="-1" aria-labelledby="commitModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title fw-bold mb-0" id="commitModalTitle">
+            <i class="bi bi-bookmark-check me-1 text-primary"></i>{{ t.commit_title }}
+          </h5>
+          <div class="small text-muted mt-1"><span class="font-monospace fw-semibold" id="commitModalItem"></span></div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body pt-2" id="commitModalBody"></div>
+      <div class="modal-footer py-2 justify-content-between">
+        <span class="small text-muted"><i class="bi bi-hand-index me-1"></i>{{ t.commit_open_hint }}</span>
+        <a href="#" class="btn btn-sm btn-outline-primary" id="commitModalItemLink">
+          <i class="bi bi-eye me-1"></i>{{ t.action_view }}
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
 <!-- ── Asset hover popover ─────────────────────────────────────────────── -->
 <div id="assetPopover" style="
   display:none; position:fixed; z-index:9999;
@@ -1940,6 +1977,132 @@
       });
     });
   })();
+})();
+</script>
+<script>
+// ── Commitments drill-down: click the number (or the row) → which allocations/estimates ──
+(function () {
+  var modalEl = document.getElementById('commitModal');
+  if (!modalEl) return;
+  var bodyEl  = document.getElementById('commitModalBody');
+  var itemEl  = document.getElementById('commitModalItem');
+  var linkEl  = document.getElementById('commitModalItemLink');
+  var T = {{ {
+    'loading': t.commit_loading, 'error': t.commit_error, 'none': t.commit_none,
+    'summary': t.commit_summary, 'hidden': t.commit_hidden, 'allocs': t.commit_allocations,
+    'ests': t.commit_estimates, 'issued': t.commit_issued, 'expired': t.badge_expired,
+    'noProject': t.no_project, 'kindA': t.record_type_allocation, 'kindE': t.record_type_estimate,
+    'colNum': t.col_number, 'colProject': t.col_project, 'colReq': t.col_requester,
+    'colQty': t.col_qty, 'colDate': t.col_date
+  } | tojson }};
+  var cache = {};
+  var reqSeq = 0;
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = text;
+    return e;
+  }
+  function fmt(s, vals) { return s.replace(/\{(\w+)\}/g, function (m, k) { return vals[k] !== undefined ? vals[k] : m; }); }
+  function badge(text, cls, style) { var b = el('span', 'badge ' + (cls || ''), text); if (style) b.style.cssText = style; return b; }
+
+  function table(rows) {
+    var wrap = el('div', 'table-responsive');
+    var tbl  = el('table', 'table table-sm align-middle mb-0');
+    tbl.style.fontSize = '.88rem';
+    var th = el('thead', 'table-light'), hr = el('tr');
+    [T.colNum, T.colProject, T.colReq, T.colQty, T.colDate, ''].forEach(function (h, i) {
+      var c = el('th', i === 3 ? 'text-center' : '', h); hr.appendChild(c);
+    });
+    th.appendChild(hr); tbl.appendChild(th);
+    var tb = el('tbody');
+    rows.forEach(function (r) {
+      var tr = el('tr', 'commit-row');
+      tr.setAttribute('data-href', r.url);
+      var c1 = el('td'); c1.appendChild(badge(r.number || '—', 'font-monospace ' + (r.kind === 'estimate' ? '' : 'bg-primary'),
+                                             r.kind === 'estimate' ? 'background:#8b5cf6;' : ''));
+      var c2 = el('td'); var a = el('a', 'fw-semibold text-decoration-none');
+      a.href = r.url;
+      if (r.project) a.textContent = r.project; else { var i = el('span', 'fst-italic fw-normal', T.noProject); a.appendChild(i); }
+      c2.appendChild(a);
+      var c3 = el('td', '', r.requester || '—');
+      var c4 = el('td', 'text-center font-monospace fw-bold', r.qty);
+      var c5 = el('td', 'text-muted', r.created || '—'); c5.dir = 'ltr'; c5.style.textAlign = 'start';
+      var c6 = el('td', 'text-nowrap');
+      if (r.issued)  c6.appendChild(badge(T.issued,  'bg-success-subtle text-success border border-success-subtle me-1'));
+      if (r.expired) c6.appendChild(badge(T.expired, 'bg-danger-subtle text-danger border border-danger-subtle'));
+      [c1, c2, c3, c4, c5, c6].forEach(function (c) { tr.appendChild(c); });
+      tb.appendChild(tr);
+    });
+    tbl.appendChild(tb); wrap.appendChild(tbl);
+    return wrap;
+  }
+
+  function render(d) {
+    bodyEl.innerHTML = '';
+    if (!d.total) { bodyEl.appendChild(el('div', 'text-muted py-3 text-center', T.none)); return; }
+    var sum = el('div', 'alert alert-light border d-flex align-items-center gap-2 py-2 mb-2 small');
+    var pill = el('span', 'commit-pill', d.total); pill.style.cursor = 'default';
+    sum.appendChild(pill);
+    sum.appendChild(el('span', '', fmt(T.summary, {total: d.total, a: d.alloc_qty, e: d.est_qty})));
+    bodyEl.appendChild(sum);
+    var allocs = d.rows.filter(function (r) { return r.kind === 'allocation'; });
+    var ests   = d.rows.filter(function (r) { return r.kind === 'estimate'; });
+    if (allocs.length) {
+      bodyEl.appendChild(el('div', 'commit-group', T.allocs + ' · ' + d.alloc_qty));
+      bodyEl.appendChild(table(allocs));
+    }
+    if (ests.length) {
+      bodyEl.appendChild(el('div', 'commit-group mt-2', T.ests + ' · ' + ests.reduce(function (s, r) { return s + r.qty; }, 0)));
+      bodyEl.appendChild(table(ests));
+    }
+    if (d.hidden_n) {
+      var h = el('div', 'small text-muted mt-2');
+      h.appendChild(el('i', 'bi bi-lock me-1'));
+      h.appendChild(document.createTextNode(fmt(T.hidden, {qty: d.hidden_qty, n: d.hidden_n})));
+      bodyEl.appendChild(h);
+    }
+  }
+
+  function open(row) {
+    var id = row.getAttribute('data-asset-id');
+    if (!id) return;
+    itemEl.textContent = row.getAttribute('data-serial') || '';
+    linkEl.href = '/assets/' + id + '#commitments';
+    bodyEl.innerHTML = '';
+    var ld = el('div', 'text-center text-muted py-4');
+    ld.appendChild(el('span', 'spinner-border spinner-border-sm me-2'));
+    ld.appendChild(document.createTextNode(T.loading));
+    bodyEl.appendChild(ld);
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    var seq = ++reqSeq;
+    var hit = cache[id];
+    if (hit && Date.now() - hit.at < 15000) { render(hit.data); return; }
+    fetch('/assets/' + id + '/commitments', {headers: {'Accept': 'application/json'}})
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { cache[id] = {data: d, at: Date.now()}; if (seq === reqSeq) render(d); })
+      .catch(function () {
+        if (seq !== reqSeq) return;
+        bodyEl.innerHTML = '';
+        bodyEl.appendChild(el('div', 'alert alert-warning small mb-0', T.error));
+      });
+  }
+
+  document.addEventListener('click', function (ev) {
+    // the number pill
+    var pill = ev.target.closest('[data-commit-open]');
+    if (pill) { ev.preventDefault(); ev.stopPropagation(); open(pill.closest('tr')); return; }
+    // a row inside the modal → open that allocation / estimate
+    var cr = ev.target.closest('#commitModal .commit-row');
+    if (cr) { if (!ev.target.closest('a')) window.location.href = cr.getAttribute('data-href'); return; }
+    // anywhere else on an item row that has commitments (not on links, buttons, inputs or the drag handle)
+    var row = ev.target.closest('tr[data-has-commit]');
+    if (!row) return;
+    if (ev.target.closest('a, button, input, select, textarea, label, form, .drag-handle')) return;
+    if (window.getSelection && String(window.getSelection())) return;   // user was selecting text
+    open(row);
+  });
 })();
 </script>
 {% endblock %}

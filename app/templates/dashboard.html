@@ -228,10 +228,8 @@
           <li class="list-group-item d-flex align-items-center justify-content-between py-2 px-3">
             <div>
               <span class="badge bg-primary font-monospace me-2">{{ e.allocation_number or '—' }}</span>
-              <a href="{{ url_for('estimates.detail', id=e.id) }}" class="small fw-semibold text-decoration-none">{{ e.task_name }}</a>
-              {% if e.project_name %}
-              <span class="text-muted x-small ms-1">· {{ e.project_name }}</span>
-              {% endif %}
+              <a href="{{ url_for('estimates.detail', id=e.id) }}" class="small fw-semibold text-decoration-none">{% if e.project_name %}{{ e.project_name }}{% else %}<span class="fst-italic fw-normal">{{ t.no_project }}</span>{% endif %}</a>
+              <span class="x-small ms-1">· {{ e.task_name }}</span>
             </div>
             <span class="badge {% if expired %}bg-danger{% else %}bg-warning text-dark{% endif %} small text-nowrap">
               {% if expired %}{{ t.dash_expired }}{% else %}{{ t.dash_expires }}{% endif %}
