@@ -25,8 +25,8 @@
       <thead class="table-light">
         <tr>
           <th>{{ t.col_assignment_no }}</th>
-          <th>{{ t.col_requester }}</th>
           <th>{{ t.col_project }}</th>
+          <th>{{ t.col_requester }}</th>
           <th>{{ t.col_date }}</th>
           <th>{{ t.col_valid_until }}</th>
           {% if not current_user.is_warehouse %}
@@ -44,10 +44,10 @@
           <td>
             <span class="badge bg-primary font-monospace">{{ e.allocation_number or '—' }}</span>
           </td>
+          <td class="small text-muted">{{ e.project_name or '—' }}</td>
           <td class="fw-semibold">
             <a href="{{ url_for('estimates.detail', id=e.id) }}" class="text-decoration-none">{{ e.task_name }}</a>
           </td>
-          <td class="small text-muted">{{ e.project_name or '—' }}</td>
           <td class="small">{{ e.created_date.strftime('%d %b %Y') }}</td>
           <td class="small {% if e.valid_until and e.valid_until < now.date() %}text-danger fw-semibold{% endif %}">
             {{ e.valid_until.strftime('%d %b %Y') if e.valid_until else '—' }}

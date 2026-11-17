@@ -127,8 +127,8 @@
       <thead class="table-light">
         <tr>
           <th>#</th>
-          <th>{{ t.pool_col_estimate }}</th>
           <th>{{ t.pool_col_project }}</th>
+          <th>{{ t.pool_col_estimate }}</th>
           <th class="text-end">{{ t.pool_col_amount }}</th>
           <th>{{ t.pool_col_date }}</th>
           <th>{{ t.pool_col_notes }}</th>
@@ -140,6 +140,7 @@
         {% set ed = tx.estimate_display %}
         <tr>
           <td class="text-muted small">{{ loop.index }}</td>
+          <td class="small text-muted">{{ ed.project }}</td>
           <td>
             {% if ed.deleted %}
             <span class="text-muted fst-italic small">{{ t.pool_estimate_deleted }}</span>
@@ -149,7 +150,6 @@
             </a>
             {% endif %}
           </td>
-          <td class="small text-muted">{{ ed.project }}</td>
           <td class="text-end fw-semibold">{{ pool.fmt(tx.amount_drawn) }}</td>
           <td class="small text-muted">{{ tx.created_at.strftime('%d %b %Y') if tx.created_at else '—' }}</td>
           <td class="small text-muted">{{ tx.notes or '' }}</td>

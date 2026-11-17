@@ -219,12 +219,12 @@
             </td>
           </tr>
           <tr>
-            <td class="text-muted fw-semibold">{{ t.col_requester }}</td>
-            <td class="fw-semibold">{{ estimate.task_name }}</td>
-          </tr>
-          <tr>
             <td class="text-muted fw-semibold">{{ t.col_project }}</td>
             <td>{{ estimate.project_name or '—' }}</td>
+          </tr>
+          <tr>
+            <td class="text-muted fw-semibold">{{ t.col_requester }}</td>
+            <td class="fw-semibold">{{ estimate.task_name }}</td>
           </tr>
           {% if estimate.warehouse_notes %}
           <tr>
@@ -282,9 +282,6 @@
           <div class="fw-bold font-monospace" style="font-size:1.5rem; color:#1a5fa8;">
             {{ estimate.formatted_total }}
           </div>
-          <div class="fw-bold font-monospace text-success mt-1" style="font-size:1.1rem;">
-            {{ estimate.formatted_total_usd }}
-          </div>
         </div>
       </div>
     </div>
@@ -308,7 +305,6 @@
                 <th>{{ t.col_feature }}</th>
                 <th>{{ t.field_type }}</th>
                 <th class="text-center">{{ t.col_qty }}</th>
-                <th class="text-end">{{ t.col_unit_usd }}</th>
                 <th class="text-end">{{ t.col_unit_ils }}</th>
                 <th class="text-end">{{ t.col_line_total }}</th>
               </tr>
@@ -328,13 +324,12 @@
                 <td class="small">{{ a.model if a else '—' }}</td>
                 <td class="x-small text-muted">{{ a.safe_asset_type.name if a and a.safe_asset_type else '—' }}</td>
                 <td class="text-center small">{{ item.quantity }}</td>
-                <td class="text-end small font-monospace">${{ '{:,.2f}'.format(item.unit_price_usd|float) }}</td>
                 <td class="text-end small font-monospace">{{ '{:,.2f}'.format(unit_ils) }} ₪</td>
                 <td class="text-end small font-monospace fw-semibold">{{ '{:,.2f}'.format(unit_ils * item.quantity) }} ₪</td>
               </tr>
               {% else %}
               <tr>
-                <td colspan="7" class="text-center text-muted py-4 small">{{ t.no_items_estimate }}</td>
+                <td colspan="6" class="text-center text-muted py-4 small">{{ t.no_items_estimate }}</td>
               </tr>
               {% endfor %}
             </tbody>
@@ -342,7 +337,6 @@
             <tfoot class="fw-bold border-top border-2">
               <tr>
                 <td colspan="5" class="text-end">{{ t.col_total_cost }}</td>
-                <td class="text-end font-monospace text-success">{{ estimate.formatted_total_usd }}</td>
                 <td class="text-end font-monospace text-success">{{ estimate.formatted_total }}</td>
               </tr>
             </tfoot>

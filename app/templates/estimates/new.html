@@ -56,17 +56,17 @@
             <i class="bi bi-exclamation-circle me-1"></i><span id="allocErrorMsg"></span>
           </div>
         </div>
-        <div class="col-md-5">
-          <label class="form-label fw-semibold">{{ t.col_requester }} <span class="text-danger">*</span></label>
-          <input type="text" name="task_name" class="form-control {% if prefill and not prefill.task_name %}is-invalid{% endif %}" required
-                 placeholder="e.g. John Smith"
-                 value="{{ prefill.task_name if prefill else '' }}" autofocus>
-        </div>
         <div class="col-md-4">
           <label class="form-label fw-semibold">{{ t.col_project }}</label>
           <input type="text" name="project_name" class="form-control"
                  placeholder="e.g. Project Alpha"
-                 value="{{ prefill.project_name if prefill else '' }}">
+                 value="{{ prefill.project_name if prefill else '' }}" autofocus>
+        </div>
+        <div class="col-md-5">
+          <label class="form-label fw-semibold">{{ t.col_requester }} <span class="text-danger">*</span></label>
+          <input type="text" name="task_name" class="form-control {% if prefill and not prefill.task_name %}is-invalid{% endif %}" required
+                 placeholder="e.g. John Smith"
+                 value="{{ prefill.task_name if prefill else '' }}">
         </div>
         <div class="col-sm-4">
           <label class="form-label fw-semibold">{{ t.current_date_label }}</label>
