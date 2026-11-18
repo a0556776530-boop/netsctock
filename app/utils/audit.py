@@ -101,7 +101,8 @@ AREA_COLORS = {
     'pools': '#b45309', 'users': '#475569', 'settings': '#dc2626', 'system': '#0f172a',
 }
 ACTION_ICONS = {'withdrawn': 'bi-check2-circle', 'issued': 'bi-box-seam', 'restore': 'bi-arrow-counterclockwise',
-                'delete': 'bi-trash3', 'import': 'bi-file-earmark-arrow-up', 'reset': 'bi-arrow-repeat'}
+                'delete': 'bi-trash3', 'import': 'bi-file-earmark-arrow-up', 'reset': 'bi-arrow-repeat',
+                'sysdoc': 'bi-journal-richtext', 'sysdoc_delete': 'bi-journal-x'}
 FEED_SKIP = ('login', 'backup')
 
 

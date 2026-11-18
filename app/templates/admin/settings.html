@@ -296,6 +296,85 @@
     {% if credit.title.strip() %}<div class="role">{{ credit.title }}</div>{% endif %}
     {% endif %}
   </div>
+
+  {# ── System file: PDF to read, Word to edit ── #}
+  <div class="card set-card" id="sysdoc">
+    <div class="card-header">
+      <p class="set-h"><i class="bi bi-journal-richtext text-primary me-1"></i>{{ t.get('sysdoc_title', 'System file') }}</p>
+      <p class="set-sub">{{ t.get('sysdoc_desc', 'Keep the system documentation here. PDF for reading, Word for editing: download the Word file, edit it, and upload it back.') }}</p>
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+        {% for kind, icon, color, label in [('pdf', 'bi-file-earmark-pdf-fill', '#dc2626', t.get('sysdoc_pdf', 'PDF - for reading')),
+                                            ('docx', 'bi-file-earmark-word-fill', '#2563eb', t.get('sysdoc_docx', 'Word - for editing'))] %}
+        {% set d = sysdocs.get(kind) %}
+        <div class="col-12 col-lg-6">
+          <div class="sysdoc-slot h-100">
+            <div class="d-flex align-items-center gap-3 mb-2">
+              <i class="bi {{ icon }}" style="font-size:2.2rem;color:{{ color }};"></i>
+              <div class="flex-grow-1" style="min-width:0;">
+                <div class="fw-bold">{{ label }}</div>
+                {% if d %}
+                <div class="small text-truncate" title="{{ d.filename }}">{{ d.filename }}</div>
+                <div class="x-small text-muted">
+                  <span dir="ltr">{{ '{:,.0f}'.format(d.size / 1024) }} KB</span> ·
+                  <span dir="ltr">{{ (d.uploaded_at | localtime).strftime('%d/%m/%Y %H:%M') }}</span>
+                  {% if d.uploaded_by %}· {{ d.uploaded_by }}{% endif %}
+                </div>
+                {% else %}
+                <div class="small text-muted">{{ t.get('sysdoc_empty', 'Not uploaded yet.') }}</div>
+                {% endif %}
+              </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              {% if d %}
+              <a class="btn btn-sm btn-primary" href="{{ url_for('admin.system_doc_download', kind=kind) }}">
+                <i class="bi bi-download me-1"></i>{{ t.get('sysdoc_download', 'Download') }}</a>
+              {% if kind == 'pdf' %}
+              <a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" href="{{ url_for('admin.system_doc_download', kind=kind, view=1) }}">
+                <i class="bi bi-eye me-1"></i>{{ t.get('sysdoc_view', 'Open') }}</a>
+              {% endif %}
+              {% endif %}
+              <form method="POST" action="{{ url_for('admin.system_doc_upload', kind=kind) }}" enctype="multipart/form-data" class="d-inline sysdoc-up">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="file" name="file" accept=".{{ kind }}" class="d-none"
+                       data-confirm="{{ t.get('sysdoc_confirm_replace', 'Replace the current file with {name}?') if d else '' }}">
+                <button type="button" class="btn btn-sm {{ 'btn-outline-secondary' if d else 'btn-success' }} sysdoc-pick">
+                  <i class="bi bi-upload me-1"></i>{{ t.get('sysdoc_replace', 'Replace file') if d else t.get('sysdoc_upload', 'Upload file') }}</button>
+              </form>
+              {% if d %}
+              <form method="POST" action="{{ url_for('admin.system_doc_delete', kind=kind) }}" class="d-inline"
+                    data-confirm="{{ t.get('sysdoc_confirm_delete', 'Remove {name}?').format(name=d.filename) }}"
+                    onsubmit="return confirm(this.dataset.confirm)">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-outline-danger" title="{{ t.get('sysdoc_delete', 'Remove') }}"><i class="bi bi-trash3"></i></button>
+              </form>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="small text-muted mt-3 mb-0"><i class="bi bi-lightbulb me-1"></i>{{ t.get('sysdoc_tip', 'Up to {mb}MB per file. The files are stored in the database, so they survive restarts and are part of the full backup.').format(mb=sysdoc_max_mb) }}</p>
+    </div>
+  </div>
+  <style>
+    .sysdoc-slot { border:1px solid var(--bs-border-color); border-radius:.75rem; padding:1rem 1.1rem; background:var(--bs-body-bg); }
+  </style>
+  <script>
+  document.querySelectorAll('.sysdoc-up').forEach(function (form) {
+    var input = form.querySelector('input[type=file]'), btn = form.querySelector('.sysdoc-pick');
+    btn.addEventListener('click', function () { input.click(); });
+    input.addEventListener('change', function () {
+      if (!input.files.length) return;
+      var msg = input.dataset.confirm;
+      if (msg && !confirm(msg.replace('{name}', input.files[0].name))) { input.value = ''; return; }
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>' + btn.textContent.trim();
+      form.submit();
+    });
+  });
+  </script>
   {% endif %}
 
   </div>

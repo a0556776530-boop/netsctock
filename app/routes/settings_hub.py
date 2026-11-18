@@ -127,7 +127,71 @@ def register(bp):
                        f=request.args)
         elif tab == 'system':
             ctx['status'] = _system_status()
+        elif tab == 'about':
+            from app.models.system_doc import SystemDoc
+            ctx['sysdocs'] = {d.kind: d for d in SystemDoc.objects.exclude('data')}
+            ctx['sysdoc_max_mb'] = SystemDoc.MAX_BYTES // (1024 * 1024)
         return render_template('admin/settings.html', **ctx)
+
+    # ── System file (תיק מערכת): PDF to read, Word to edit ──────────────────
+    @bp.route('/settings/system-doc/<kind>', methods=['GET'])
+    @login_required
+    def system_doc_download(kind):
+        _need_super()
+        from app.models.system_doc import SystemDoc
+        if kind not in SystemDoc.KINDS:
+            abort(404)
+        doc = SystemDoc.objects(kind=kind).first()
+        if not doc:
+            abort(404)
+        from flask import send_file
+        inline = kind == 'pdf' and request.args.get('view') == '1'
+        resp = send_file(io.BytesIO(doc.data), mimetype=SystemDoc.KINDS[kind]['mime'],
+                         as_attachment=not inline, download_name=doc.filename)
+        resp.headers['Cache-Control'] = 'no-store'
+        return resp
+
+    @bp.route('/settings/system-doc/<kind>', methods=['POST'])
+    @login_required
+    def system_doc_upload(kind):
+        _need_super()
+        from app.models.system_doc import SystemDoc
+        t = getattr(g, 't', {})
+        back = redirect(url_for('admin.settings', tab='about') + '#sysdoc')
+        if kind not in SystemDoc.KINDS:
+            abort(404)
+        spec = SystemDoc.KINDS[kind]
+        f = request.files.get('file')
+        name = os.path.basename((f.filename or '').replace('\\', '/')).strip() if f else ''
+        if not name:
+            flash(t.get('sysdoc_err_nofile', 'Choose a file first.'), 'warning')
+            return back
+        data = f.read(SystemDoc.MAX_BYTES + 1)
+        if not name.lower().endswith(spec['ext']) or not data.startswith(spec['magic']):
+            flash(t.get('sysdoc_err_type', 'This is not a {k} file.').format(k=kind.upper()), 'danger')
+            return back
+        if len(data) > SystemDoc.MAX_BYTES:
+            flash(t.get('sysdoc_err_size', 'The file is too big (max {mb}MB).').format(mb=SystemDoc.MAX_BYTES // (1024 * 1024)), 'danger')
+            return back
+        old = SystemDoc.objects(kind=kind).exclude('data').first()
+        SystemDoc(kind=kind, filename=name[:255], size=len(data), data=data,
+                  uploaded_at=datetime.utcnow(), uploaded_by=current_user.name).save()
+        audit('system', 'sysdoc', name, f'{kind.upper()} {len(data) / 1024:,.0f} KB' + (f' (replaced {old.filename})' if old else ''))
+        flash(t.get('sysdoc_saved', '{name} saved.').format(name=name), 'success')
+        return back
+
+    @bp.route('/settings/system-doc/<kind>/delete', methods=['POST'])
+    @login_required
+    def system_doc_delete(kind):
+        _need_super()
+        from app.models.system_doc import SystemDoc
+        t = getattr(g, 't', {})
+        doc = SystemDoc.objects(kind=kind).exclude('data').first()
+        if doc:
+            SystemDoc.objects(kind=kind).delete()
+            audit('system', 'sysdoc_delete', doc.filename, kind.upper())
+            flash(t.get('sysdoc_deleted', '{name} removed.').format(name=doc.filename), 'warning')
+        return redirect(url_for('admin.settings', tab='about') + '#sysdoc')
 
     @bp.route('/settings/rates', methods=['POST'])
     @login_required
