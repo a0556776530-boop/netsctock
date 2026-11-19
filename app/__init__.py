@@ -82,6 +82,20 @@ def create_app(config_class=Config):
     app.register_blueprint(pools_bp)
     app.register_blueprint(deliverables_bp)
 
+    # The system file shipped with this version goes into the database on start-up, in the
+    # background so a slow database never holds up the server. Never raises.
+    if not app.config.get('TESTING'):
+        def _load_system_file():
+            try:
+                from .models.system_doc import load_bundled
+                done = load_bundled(_os.path.join(app.root_path, 'system_docs'))
+                if done:
+                    app.logger.info('system file loaded from this version: %s', ', '.join(done))
+            except Exception as exc:
+                app.logger.warning('system file not loaded: %s', exc)
+        import threading
+        threading.Thread(target=_load_system_file, daemon=True).start()
+
     from datetime import datetime
     from .utils.translations import TRANSLATIONS
 
