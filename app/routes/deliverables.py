@@ -59,7 +59,10 @@ def list_deliverables():
 def detail(id):
     _no_warehouse()
     d = get_or_404(Deliverable, id)
-    return render_template('deliverables/detail.html', d=d, status_colors=STATUS_COLORS)
+    from app.routes.estimates import linked_records
+    linked, linked_hidden = linked_records('budget_deliverable', d.id)
+    return render_template('deliverables/detail.html', d=d, status_colors=STATUS_COLORS,
+                           linked=linked, linked_hidden=linked_hidden)
 
 
 @deliverables_bp.route('/new', methods=['GET', 'POST'])
@@ -132,6 +135,8 @@ def delete(id):
     t = getattr(g, 't', {})
     d = get_or_404(Deliverable, id)
     audit('deliverables', 'delete', d.name, f'{d.status}; amount {d.amount or 0} {d.currency}')
+    from app.models.estimate import Estimate
+    Estimate.objects(budget_deliverable=d.id).update(set__budget_deliverable=None)
     d.delete()
     flash(t.get('flash_deliverable_deleted', 'Deliverable deleted.'), 'warning')
     return redirect(url_for('deliverables.list_deliverables'))

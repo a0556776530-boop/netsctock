@@ -102,7 +102,8 @@ AREA_COLORS = {
 }
 ACTION_ICONS = {'withdrawn': 'bi-check2-circle', 'issued': 'bi-box-seam', 'restore': 'bi-arrow-counterclockwise',
                 'delete': 'bi-trash3', 'import': 'bi-file-earmark-arrow-up', 'reset': 'bi-arrow-repeat',
-                'sysdoc': 'bi-journal-richtext', 'sysdoc_delete': 'bi-journal-x'}
+                'sysdoc': 'bi-journal-richtext', 'sysdoc_delete': 'bi-journal-x',
+                'budget': 'bi-cash-coin'}
 FEED_SKIP = ('login', 'backup')
 
 

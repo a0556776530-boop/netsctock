@@ -32,6 +32,8 @@ class Estimate(me.Document):
             '-created_at',
             ('status', 'record_type'),
             ('status', 'record_type', 'valid_until'),
+            {'fields': ['budget_purchase'], 'sparse': True},
+            {'fields': ['budget_deliverable'], 'sparse': True},
         ],
     }
 
@@ -60,6 +62,33 @@ class Estimate(me.Document):
 
     pool  = me.ReferenceField('Pool', null=True)
     items = me.EmbeddedDocumentListField(EstimateItem)
+
+    # Budget: None = waiting, 'received' = linked to an order (purchase / deliverable),
+    # 'not_received' = issued as an allocation without a budget.
+    budget_status      = me.StringField(choices=('received', 'not_received'), null=True)
+    budget_purchase    = me.ReferenceField('Purchase', null=True)
+    budget_deliverable = me.ReferenceField('Deliverable', null=True)
+    budget_ref_label   = me.StringField(max_length=300)   # kept if the order is deleted later
+    budget_marked_at   = me.DateTimeField()
+    budget_marked_by   = me.StringField(max_length=100)
+
+    @property
+    def budget_link(self):
+        """The order this record's budget is linked to, as a dict, or None."""
+        if self.budget_status != 'received':
+            return None
+        from flask import url_for
+        for kind, field, ep in (('purchase', 'budget_purchase', 'purchases.detail'),
+                                ('deliverable', 'budget_deliverable', 'deliverables.detail')):
+            try:
+                o = getattr(self, field)
+            except Exception:
+                o = None
+            if isinstance(o, me.Document) and o.id:
+                return {'kind': kind, 'name': o.name, 'emf': o.emf, 'requirement': o.requirement,
+                        'order': o.order, 'url': url_for(ep, id=str(o.id)), 'missing': False}
+        return {'kind': None, 'name': self.budget_ref_label or '—', 'emf': None, 'requirement': None,
+                'order': None, 'url': None, 'missing': True}
 
     @property
     def vat(self):

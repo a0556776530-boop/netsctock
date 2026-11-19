@@ -287,7 +287,10 @@ def detail(id):
     if current_user.is_warehouse:
         abort(403)
     purchase = get_or_404(Purchase, id)
-    return render_template('purchases/detail.html', purchase=purchase)
+    from app.routes.estimates import linked_records
+    linked, linked_hidden = linked_records('budget_purchase', purchase.id)
+    return render_template('purchases/detail.html', purchase=purchase,
+                           linked=linked, linked_hidden=linked_hidden)
 
 
 @purchases_bp.route('/<id>/edit', methods=['GET', 'POST'])
@@ -484,6 +487,8 @@ def delete(id):
     was_received = purchase.status == 'Order Received in Warehouse'
     was_history  = purchase.status in _HISTORY_STATUSES
 
+    from app.models.estimate import Estimate
+    Estimate.objects(budget_purchase=purchase.id).update(set__budget_purchase=None)
     purchase.delete()
     _invalidate_purchases_cache()
     audit('purchases', 'delete', purchase.name, f'status: {purchase.status}')

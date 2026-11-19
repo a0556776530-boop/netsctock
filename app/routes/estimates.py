@@ -29,7 +29,7 @@ estimates_bp = Blueprint('estimates', __name__, url_prefix='/estimates')
 _LIST_FIELDS = (
     'allocation_number', 'task_name', 'project_name',
     'created_date', 'valid_until', 'total_nis', 'total_usd',
-    'status', 'record_type', 'warehouse_status',
+    'status', 'record_type', 'warehouse_status', 'budget_status',
 )
 
 def _est_label(e):
@@ -392,7 +392,7 @@ def detail(id):
     if current_user.is_warehouse and rec_type != 'allocation':
         abort(403)
     return render_template('estimates/detail.html', estimate=estimate, vat_factor=estimate.vat,
-                           pool_charged=_pool_charged(estimate))
+                           pool_charged=_pool_charged(estimate), can_budget=_can_budget(estimate))
 
 
 def _pool_charged(estimate):
@@ -714,6 +714,134 @@ def convert_to_estimate(id):
     audit('allocations', 'convert', _est_label(estimate), 'allocation → estimate')
     flash(t.get('flash_converted_to_estimate', 'Moved to estimates.'), 'success')
     return redirect(url_for('estimates.detail', id=str(estimate.id)))
+
+
+def _can_budget(estimate):
+    """Who may mark the budget: editors for allocations, super admin for estimates."""
+    if not current_user.can_edit or current_user.is_warehouse:
+        return False
+    if estimate.record_type == 'estimate':
+        return current_user.is_super_admin
+    return True
+
+
+def _order_label(kind, o):
+    t = getattr(g, 't', {})
+    word = t.get('budget_kind_' + kind, kind)
+    bits = [f'{word}: {o.name}']
+    if o.emf:
+        bits.append(f'EMF {o.emf}')
+    if o.order:
+        bits.append(f"{t.get('purchase_col_order', 'Order')} {o.order}")
+    return ' · '.join(bits)[:300]
+
+
+@estimates_bp.route('/budget-targets')
+@login_required
+def budget_targets():
+    """Purchases and deliverables an allocation/estimate can be linked to (not cancelled)."""
+    if not current_user.can_edit or current_user.is_warehouse:
+        abort(403)
+    from app.models.purchase import Purchase
+    from app.models.deliverable import Deliverable
+    t = getattr(g, 't', {})
+    out = []
+    for kind, model, ep, prefix in (('purchase', Purchase, 'purchases.detail', 'purchase_status_'),
+                                    ('deliverable', Deliverable, 'deliverables.detail', 'deliverable_status_')):
+        qs = model.objects(status__ne='בוטל').only('id', 'name', 'emf', 'requirement', 'order', 'status',
+                                                  'created_at').order_by('-created_at')
+        for o in qs:
+            st = o.status or ''
+            out.append({'id': str(o.id), 'kind': kind, 'name': o.name or '', 'emf': o.emf or '',
+                        'requirement': o.requirement or '', 'order': o.order or '',
+                        'status': t.get(prefix + st.lower().replace(' ', '_'), st),
+                        'url': url_for(ep, id=str(o.id))})
+    resp = jsonify(out)
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+@estimates_bp.route('/<id>/budget', methods=['POST'])
+@login_required
+def set_budget(id):
+    """action=link (kind + target): budget received, linked to that order; an estimate becomes
+    an allocation. action=no_budget: no budget - an estimate is issued as an allocation anyway.
+    action=clear: back to 'waiting for budget' (an allocation stays an allocation)."""
+    t = getattr(g, 't', {})
+    estimate = get_or_404(Estimate, id)
+    if not _can_budget(estimate):
+        abort(403)
+    back = redirect(url_for('estimates.detail', id=str(estimate.id)) + '#budget')
+    action = request.form.get('action', '')
+    if estimate.status == 'withdrawn' and action != 'clear':
+        flash(t.get('budget_err_withdrawn', 'This record is closed.'), 'warning')
+        return back
+    was_estimate = estimate.record_type == 'estimate'
+    now = datetime.now(timezone(timedelta(hours=3))).replace(tzinfo=None)
+    label = _est_label(estimate)
+
+    if action == 'link':
+        from app.models.purchase import Purchase
+        from app.models.deliverable import Deliverable
+        kind = request.form.get('kind', '')
+        model = {'purchase': Purchase, 'deliverable': Deliverable}.get(kind)
+        target = None
+        if model is not None:
+            try:
+                target = model.objects(id=request.form.get('target', '')).first()
+            except Exception:
+                target = None
+        if target is None or target.status == 'בוטל':
+            flash(t.get('budget_err_target', 'Choose an order from the list.'), 'warning')
+            return back
+        estimate.budget_status = 'received'
+        estimate.budget_purchase = target if kind == 'purchase' else None
+        estimate.budget_deliverable = target if kind == 'deliverable' else None
+        estimate.budget_ref_label = _order_label(kind, target)
+        detail_txt = f'budget received → {estimate.budget_ref_label}'
+        msg = t.get('flash_budget_linked', 'Budget marked as received and linked.')
+    elif action == 'no_budget':
+        estimate.budget_status = 'not_received'
+        estimate.budget_purchase = None
+        estimate.budget_deliverable = None
+        estimate.budget_ref_label = None
+        detail_txt = 'no budget'
+        msg = t.get('flash_budget_none', 'Marked: no budget.')
+    elif action == 'clear':
+        if not estimate.budget_status:
+            return back
+        detail_txt = f'budget mark removed (was: {estimate.budget_ref_label or estimate.budget_status})'
+        estimate.budget_status = None
+        estimate.budget_purchase = None
+        estimate.budget_deliverable = None
+        estimate.budget_ref_label = None
+        msg = t.get('flash_budget_cleared', 'Budget mark removed.')
+    else:
+        abort(400)
+
+    estimate.budget_marked_at = now if estimate.budget_status else None
+    estimate.budget_marked_by = current_user.name if estimate.budget_status else None
+    if was_estimate and action in ('link', 'no_budget') and estimate.status == 'pending':
+        estimate.record_type = 'allocation'
+        detail_txt += '; estimate → allocation'
+        msg += ' ' + t.get('flash_budget_became_alloc', 'The estimate is now an allocation.')
+    estimate.save()
+    _invalidate_list_cache()
+    audit('allocations', 'budget', label, detail_txt)
+    flash(msg, 'success')
+    return back
+
+
+def linked_records(field, obj_id):
+    """Allocations/estimates linked to an order, for the purchase / deliverable page.
+    Estimates are shown only to the super admin; others get a count."""
+    rows, hidden = [], 0
+    for e in Estimate.objects(**{field: obj_id}).only(*_LIST_FIELDS).order_by('-created_at'):
+        if e.record_type == 'estimate' and not current_user.is_super_admin:
+            hidden += 1
+            continue
+        rows.append(e)
+    return rows, hidden
 
 
 @estimates_bp.route('/<id>/delete', methods=['POST'])

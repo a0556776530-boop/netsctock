@@ -189,6 +189,166 @@
   </div>
 </div>
 
+<!-- Budget -->
+{% set bstat = estimate.budget_status %}
+{% set blink = estimate.budget_link %}
+<div class="card border-0 shadow-sm mb-3 budget-card budget-{{ bstat or 'wait' }}" id="budget">
+  <div class="card-body py-3 px-4 d-flex flex-wrap align-items-center gap-3">
+    <div class="budget-icon"><i class="bi {% if bstat == 'received' %}bi-cash-coin{% elif bstat == 'not_received' %}bi-exclamation-diamond{% else %}bi-hourglass-split{% endif %}"></i></div>
+    <div class="flex-grow-1" style="min-width:220px;">
+      <div class="x-small fw-semibold text-uppercase text-muted" style="letter-spacing:.06em;">{{ t.budget_title }}</div>
+      {% if bstat == 'received' %}
+        <div class="fw-bold">{{ t.budget_st_received }}</div>
+        <div class="small mt-1">
+          {{ t.budget_linked_to }}
+          {% if blink.url %}
+            <span class="badge bg-light text-dark border">{{ t['budget_kind_' ~ blink.kind] }}</span>
+            <a href="{{ blink.url }}" class="fw-semibold text-decoration-none">{{ blink.name }}</a>
+            {% if blink.emf %}<span class="text-muted">· EMF <span dir="ltr">{{ blink.emf }}</span></span>{% endif %}
+            {% if blink.requirement %}<span class="text-muted">· {{ t.purchase_col_requirement }} <span dir="ltr">{{ blink.requirement }}</span></span>{% endif %}
+            {% if blink.order %}<span class="text-muted">· {{ t.purchase_col_order }} <span dir="ltr">{{ blink.order }}</span></span>{% endif %}
+          {% else %}
+            <span class="fw-semibold">{{ blink.name }}</span> <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ t.budget_order_deleted }}</span>
+          {% endif %}
+        </div>
+      {% elif bstat == 'not_received' %}
+        <div class="fw-bold">{{ t.budget_st_none }}</div>
+        <div class="small text-muted mt-1">{{ t.budget_st_none_hint }}</div>
+      {% else %}
+        <div class="fw-bold">{{ t.budget_st_wait }}</div>
+        <div class="small text-muted mt-1">{{ t.budget_hint_estimate if estimate.record_type == 'estimate' else t.budget_hint_alloc }}</div>
+      {% endif %}
+      {% if bstat and estimate.budget_marked_by %}
+        <div class="x-small text-muted mt-1"><i class="bi bi-person me-1"></i>{{ estimate.budget_marked_by }}{% if estimate.budget_marked_at %} <span dir="ltr">· {{ estimate.budget_marked_at.strftime('%d/%m/%Y %H:%M') }}</span>{% endif %}</div>
+      {% endif %}
+    </div>
+    {% if can_budget and estimate.status != 'withdrawn' %}
+    <div class="d-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-sm btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#budgetModal">
+        <i class="bi bi-link-45deg me-1"></i>{{ t.budget_btn_change if bstat == 'received' else t.budget_btn_link }}
+      </button>
+      {% if bstat != 'not_received' %}
+      <form method="POST" action="{{ url_for('estimates.set_budget', id=estimate.id) }}"
+            onsubmit="return confirm('{{ t.budget_confirm_none_est if estimate.record_type == 'estimate' else t.budget_confirm_none }}')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="no_budget">
+        <button type="submit" class="btn btn-sm btn-outline-warning fw-semibold">
+          <i class="bi bi-exclamation-diamond me-1"></i>{{ t.budget_btn_none_est if estimate.record_type == 'estimate' else t.budget_btn_none }}
+        </button>
+      </form>
+      {% endif %}
+      {% if bstat %}
+      <form method="POST" action="{{ url_for('estimates.set_budget', id=estimate.id) }}"
+            onsubmit="return confirm('{{ t.budget_confirm_clear }}')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="clear">
+        <button type="submit" class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-x-circle me-1"></i>{{ t.budget_btn_clear }}
+        </button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% if can_budget and estimate.status != 'withdrawn' %}
+<div class="modal fade" id="budgetModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="bi bi-link-45deg me-1"></i>{{ t.budget_modal_title }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="small text-muted mb-2">{{ t.budget_modal_hint_est if estimate.record_type == 'estimate' else t.budget_modal_hint }}</div>
+        <input type="search" class="form-control mb-3" id="budgetSearch" placeholder="{{ t.budget_search_ph }}" autocomplete="off">
+        <div id="budgetList"><div class="text-muted small py-3 text-center">{{ t.commit_loading }}</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+<form method="POST" action="{{ url_for('estimates.set_budget', id=estimate.id) }}" id="budgetLinkForm" class="d-none">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="action" value="link">
+  <input type="hidden" name="kind" id="budgetKind">
+  <input type="hidden" name="target" id="budgetTarget">
+</form>
+<script>
+(function () {
+  var URL_T = {{ url_for('estimates.budget_targets')|tojson }};
+  var TX = {
+    purchase: {{ t.budget_group_purchase|tojson }}, deliverable: {{ t.budget_group_deliverable|tojson }},
+    none: {{ t.budget_no_targets|tojson }}, nomatch: {{ t.budget_no_match|tojson }},
+    err: {{ t.commit_error|tojson }}, req: {{ t.purchase_col_requirement|tojson }}, ord: {{ t.purchase_col_order|tojson }},
+    confirm: {{ (t.budget_confirm_link_est if estimate.record_type == 'estimate' else t.budget_confirm_link)|tojson }},
+    current: {{ t.budget_current|tojson }}
+  };
+  var CUR = {{ ((blink.kind ~ ':' ~ (estimate.budget_purchase.id if blink.kind == 'purchase' else estimate.budget_deliverable.id)) if blink and blink.kind else '')|tojson }};
+  var data = null, box = document.getElementById('budgetList'), q = document.getElementById('budgetSearch');
+  function norm(s) { return (s || '').toString().toLowerCase().replace(/[\s\-_.\/\\"'״׳]+/g, ' ').trim(); }
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function render() {
+    box.textContent = '';
+    if (!data.length) { box.appendChild(el('div', 'text-muted small py-3 text-center', TX.none)); return; }
+    var words = norm(q.value).split(' ').filter(Boolean), shown = 0;
+    ['purchase', 'deliverable'].forEach(function (kind) {
+      var rows = data.filter(function (r) {
+        if (r.kind !== kind) return false;
+        var hay = norm([r.name, r.emf, r.requirement, r.order].join(' '));
+        return words.every(function (w) { return hay.indexOf(w) !== -1; });
+      });
+      if (!rows.length) return;
+      shown += rows.length;
+      box.appendChild(el('div', 'fw-bold small text-muted text-uppercase mt-2 mb-1', TX[kind] + ' (' + rows.length + ')'));
+      var list = el('div', 'list-group mb-2');
+      rows.forEach(function (r) {
+        var b = el('button', 'list-group-item list-group-item-action d-flex justify-content-between align-items-start gap-2');
+        b.type = 'button';
+        var left = el('div');
+        left.appendChild(el('div', 'fw-semibold', r.name));
+        var meta = [];
+        if (r.emf) meta.push('EMF ' + r.emf);
+        if (r.requirement) meta.push(TX.req + ' ' + r.requirement);
+        if (r.order) meta.push(TX.ord + ' ' + r.order);
+        if (meta.length) left.appendChild(el('div', 'small text-muted', meta.join(' · ')));
+        b.appendChild(left);
+        var right = el('div', 'text-nowrap');
+        if (CUR === kind + ':' + r.id) right.appendChild(el('span', 'badge bg-success me-1', TX.current));
+        right.appendChild(el('span', 'badge bg-light text-dark border', r.status));
+        b.appendChild(right);
+        b.addEventListener('click', function () {
+          if (!confirm(TX.confirm.replace('{name}', r.name))) return;
+          document.getElementById('budgetKind').value = kind;
+          document.getElementById('budgetTarget').value = r.id;
+          document.getElementById('budgetLinkForm').submit();
+        });
+        list.appendChild(b);
+      });
+      box.appendChild(list);
+    });
+    if (!shown) box.appendChild(el('div', 'text-muted small py-3 text-center', TX.nomatch));
+  }
+  document.getElementById('budgetModal').addEventListener('shown.bs.modal', function () {
+    q.focus();
+    if (data) return;
+    fetch(URL_T, {credentials: 'same-origin'}).then(function (r) { if (!r.ok) throw 0; return r.json(); })
+      .then(function (j) { data = j; render(); })
+      .catch(function () { box.textContent = ''; box.appendChild(el('div', 'text-danger small py-3 text-center', TX.err)); });
+  });
+  q.addEventListener('input', function () { if (data) render(); });
+})();
+</script>
+{% endif %}
+<style>
+  .budget-card { border-inline-start: 4px solid #94a3b8 !important; }
+  .budget-card .budget-icon { width:42px; height:42px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:1.3rem; background:#f1f5f9; color:#64748b; flex-shrink:0; }
+  .budget-received { border-inline-start-color:#16a34a !important; }
+  .budget-received .budget-icon { background:#dcfce7; color:#15803d; }
+  .budget-not_received { border-inline-start-color:#d97706 !important; }
+  .budget-not_received .budget-icon { background:#fef3c7; color:#b45309; }
+</style>
+
 <div class="row g-3 mb-4">
   <!-- Meta info -->
   <div class="col-lg-4">
