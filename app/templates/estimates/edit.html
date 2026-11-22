@@ -96,6 +96,10 @@
       </div>
 
       <div id="selectedSection" class="d-none">
+        <div id="noPriceWarn" class="alert alert-warning d-none d-flex gap-2 align-items-start py-2 px-3 mb-3 small" role="alert">
+          <i class="bi bi-exclamation-triangle-fill mt-1"></i>
+          <div><span class="fw-bold">{{ t.no_price_warn_title }}</span> <span id="noPriceList" class="font-monospace"></span><br>{{ t.no_price_warn_body }}</div>
+        </div>
         <div class="table-responsive">
           <table class="table table-sm align-middle mb-0">
             <thead class="table-light">
@@ -253,6 +257,7 @@
     var noMsg = document.getElementById('noItemsMsg');
     var sec   = document.getElementById('selectedSection');
     var tbody = document.getElementById('selectedBody');
+    renderNoPriceWarn();
 
     if (!ids.length) {
       noMsg.classList.remove('d-none');
@@ -358,8 +363,25 @@
     if (submitBtn) submitBtn.disabled = false;
   }
 
-  document.getElementById('estimateForm').addEventListener('submit', function () {
+  // ── Items without a price: list them above the selected items, ask before saving ──
+  function noPriceNames() {
+    return Object.keys(sel).filter(function (id) { return sel[id].asset.no_price; })
+                           .map(function (id) { return sel[id].asset.serial_number; });
+  }
+  function renderNoPriceWarn() {
+    var names = noPriceNames();
+    var box = document.getElementById('noPriceWarn');
+    if (!box) return;
+    document.getElementById('noPriceList').textContent = names.join(', ');
+    box.classList.toggle('d-none', !names.length);
+  }
+
+  document.getElementById('estimateForm').addEventListener('submit', function (e) {
     updateHidden();
+    var names = noPriceNames();
+    if (names.length && !window.confirm({{ t.no_price_confirm | tojson }} + '\n\n' + names.join('\n'))) {
+      e.preventDefault();
+    }
   });
 
   renderAll();
