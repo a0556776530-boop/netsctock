@@ -17,7 +17,7 @@ from flask_login import login_required, current_user
 
 from app.models.estimate import Estimate, EstimateItem
 from app.utils.audit import audit, diff
-from app.models.asset import Asset
+from app.models.asset import Asset, AssetType
 from app.models.pool import Pool, PoolTransaction
 from app.models.settings import AppSetting
 from app.utils.mongo_helpers import get_or_404
@@ -73,20 +73,31 @@ def _active_pools():
 
 @cache.memoize(timeout=120)
 def _priced_assets_for_form():
-    """All priced assets as plain dicts — cached 2 min, used by new/edit estimate forms."""
-    assets = Asset.objects(
-        price_usd__exists=True, price_usd__ne=None
-    ).order_by('serial_number').select_related()
-    return [{
-        'id':            str(a.id),
-        'component_id':  a.component_id or '',
-        'serial_number': a.serial_number,
-        'model':         a.model or '',
-        'manufacturer':  a.manufacturer or '',
-        'type':          a.asset_type.name if a.asset_type else '',
-        'price_usd':     float(a.price_usd),
-        'quantity':      a.quantity if a.quantity is not None else 0,
-    } for a in assets]
+    """Every inventory item as a plain dict — cached 2 min, used by new/edit estimate forms.
+
+    Items without a USD price are listed too (price 0, flagged no_price) so an item that is
+    in stock can always be added; the form marks it so the missing price is visible."""
+    types = {str(t.id): t.name for t in AssetType.objects.only('id', 'name')}
+    out = []
+    for a in Asset.objects.order_by('serial_number').no_dereference():
+        ref = a.asset_type
+        type_id = str(getattr(ref, 'id', ref)) if ref else ''   # DBRef, ObjectId or Document
+        try:
+            price = float(a.price_usd) if a.price_usd is not None else 0.0
+        except (TypeError, ValueError):
+            price = 0.0
+        out.append({
+            'id':            str(a.id),
+            'component_id':  a.component_id or '',
+            'serial_number': a.serial_number or '',
+            'model':         a.model or '',
+            'manufacturer':  a.manufacturer or '',
+            'type':          types.get(type_id, ''),
+            'price_usd':     price,
+            'no_price':      not price,
+            'quantity':      a.quantity if a.quantity is not None else 0,
+        })
+    return out
 
 
 def _dense_max_allocation():
@@ -311,9 +322,9 @@ def new_estimate():
             except (KeyError, ValueError, TypeError):
                 continue
             asset = Asset.objects(id=asset_id).first()
-            if not asset or not asset.price_usd:
+            if not asset:
                 continue
-            unit_usd = float(asset.price_usd)
+            unit_usd = float(asset.price_usd or 0)   # an item without a price still goes in (at 0)
             line_nis  = round(unit_usd * float(usd_rate) * maint_factor * vat_factor * qty, 2)
             total_nis += line_nis
             estimate.items.append(EstimateItem(asset=asset, quantity=qty, unit_price_usd=unit_usd))
@@ -501,7 +512,8 @@ def edit(id):
         kept_prices = {}
         for it in estimate.items:
             try:
-                kept_prices[str(it.asset.id)] = it.unit_price_usd
+                if it.unit_price_usd:   # an item saved at 0 (no price then) takes today's price
+                    kept_prices[str(it.asset.id)] = it.unit_price_usd
             except Exception:
                 pass
         estimate.items        = []
@@ -517,9 +529,9 @@ def edit(id):
             unit_usd = kept_prices.get(asset_id)
             if unit_usd is None and asset:
                 unit_usd = asset.price_usd
-            if not asset or not unit_usd:
+            if not asset:
                 continue
-            unit_usd  = float(unit_usd)
+            unit_usd  = float(unit_usd or 0)   # an item without a price still goes in (at 0)
             line_nis  = round(unit_usd * usd_rate * maint_factor * vat_factor * qty, 2)
             total_nis += line_nis
             estimate.items.append(EstimateItem(asset=asset, quantity=qty, unit_price_usd=unit_usd))
@@ -571,7 +583,7 @@ def edit(id):
             frozen[str(it.asset.id)] = it.unit_price_usd
         except Exception:
             pass
-    assets_list = [dict(a, price_usd=float(frozen[a['id']])) if frozen.get(a['id']) else a for a in assets_list]
+    assets_list = [dict(a, price_usd=float(frozen[a['id']]), no_price=False) if frozen.get(a['id']) else a for a in assets_list]
     # an item whose inventory price was removed must stay in the allocation at its own price
     listed = {a['id'] for a in assets_list}
     for it in estimate.items:
