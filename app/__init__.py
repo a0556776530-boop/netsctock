@@ -91,6 +91,10 @@ def create_app(config_class=Config):
                 done = load_bundled(_os.path.join(app.root_path, 'system_docs'))
                 if done:
                     app.logger.info('system file loaded from this version: %s', ', '.join(done))
+                from .models.system_doc import load_bundled_text
+                page = load_bundled_text(_os.path.join(app.root_path, 'system_docs'))
+                if page:
+                    app.logger.info('in-system system file: %s', page)
             except Exception as exc:
                 app.logger.warning('system file not loaded: %s', exc)
         import threading
@@ -110,6 +114,23 @@ def create_app(config_class=Config):
         g.lang = lang
         g.t = TRANSLATIONS[lang]
         g.dir_html = 'rtl' if lang == 'he' else 'ltr'
+
+    # Reception users reach only the reception page (signed purchase orders, read-only)
+    _RECEPTION_ENDPOINTS = {
+        'static', 'auth.login', 'auth.logout', 'auth.change_password',
+        'main.set_lang', 'main.service_worker', 'main.healthz', 'main.readyz', 'main.ping',
+        'purchases.reception', 'purchases.reception_detail', 'purchases.reception_file',
+    }
+
+    @app.before_request
+    def reception_only():
+        from flask import request, redirect, url_for, abort
+        from flask_login import current_user
+        if (current_user.is_authenticated and getattr(current_user, 'role', None) == 'reception'
+                and request.endpoint not in _RECEPTION_ENDPOINTS):
+            if request.method == 'GET' and not request.path.startswith('/api/'):
+                return redirect(url_for('purchases.reception'))
+            abort(403)
 
 
 

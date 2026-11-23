@@ -52,7 +52,15 @@
     </div>
 
     <ul class="nav nav-pills flex-column gap-1 flex-grow-1">
-      {% if current_user.is_warehouse %}
+      {% if current_user.is_reception %}
+      {# ── Reception: signed purchase orders only ── #}
+      <li class="nav-item">
+        <a href="{{ url_for('purchases.reception') }}"
+           class="nav-link text-white {% if request.endpoint in ('purchases.reception','purchases.reception_detail') %}active{% endif %}">
+          <i class="bi bi-inbox me-2"></i>{{ t.reception_title }}
+        </a>
+      </li>
+      {% elif current_user.is_warehouse %}
       {# ── Warehouse: allocations, history ── #}
       <li class="nav-item">
         <a href="{{ url_for('estimates.list_estimates') }}"
@@ -87,10 +95,18 @@
       </li>
       <li class="nav-item">
         <a href="{{ url_for('purchases.list_purchases') }}"
-           class="nav-link text-white {% if request.blueprint == 'purchases' %}active{% endif %}">
+           class="nav-link text-white {% if request.blueprint == 'purchases' and request.endpoint not in ('purchases.reception','purchases.reception_detail') %}active{% endif %}">
           <i class="bi bi-bag me-2"></i>{{ t.nav_purchases }}
         </a>
       </li>
+      {% if current_user.is_admin %}
+      <li class="nav-item ps-2">
+        <a href="{{ url_for('purchases.reception') }}"
+           class="nav-link text-white {% if request.endpoint in ('purchases.reception','purchases.reception_detail') %}active{% endif %}" style="font-size:.92em;">
+          <i class="bi bi-inbox me-2"></i>{{ t.reception_title }}
+        </a>
+      </li>
+      {% endif %}
       {% if not current_user.is_warehouse %}
       <li class="nav-item ps-2">
         <a href="{{ url_for('deliverables.list_deliverables') }}"
@@ -160,6 +176,8 @@
         <div class="role-avatar role-viewer"><i class="bi bi-eye-fill"></i></div>
         {% elif current_user.role == 'warehouse' %}
         <div class="role-avatar role-tech"><i class="bi bi-box-seam-fill"></i></div>
+        {% elif current_user.role == 'reception' %}
+        <div class="role-avatar role-tech"><i class="bi bi-inbox-fill"></i></div>
         {% else %}
         <div class="role-avatar role-viewer"><i class="bi bi-eye-fill"></i></div>
         {% endif %}
@@ -170,6 +188,7 @@
             {% elif current_user.role == 'admin' %}{{ t.role_admin }}
             {% elif current_user.role == 'technician' %}{{ t.role_viewer }}
             {% elif current_user.role == 'warehouse' %}{{ t.role_warehouse }}
+            {% elif current_user.role == 'reception' %}{{ t.role_reception }}
             {% else %}{{ t.role_viewer }}{% endif %}
           </div>
         </div>

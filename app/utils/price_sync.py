@@ -2,7 +2,9 @@
 
 Rules:
 - An allocation keeps the prices it was made with. Changing an item's price in the
-  inventory never touches existing allocations or pools.
+  inventory never touches a line that already has a price.
+- A line saved WITHOUT a price (0) takes the item's price as soon as the item gets one
+  (fill_missing_prices), and the pool charge follows.
 - A pool's charge for an allocation equals that allocation's own total (so editing its
   quantities, moving it to another pool or deleting it adjusts the pool).
 """
@@ -89,3 +91,39 @@ def link_pool(estimate, pool, user=None):
     matched = Pool.objects(id=pool.id, transactions__estimate__ne=estimate).update_one(
         inc__consumed_amount=amount, push__transactions=tx)
     return amount if matched else None
+
+
+def fill_missing_prices(asset_id, price_usd):
+    """An item got a price after it was added to allocations without one.
+    Every ACTIVE allocation / estimate line of this item that was saved at 0 (or empty)
+    takes the new price, the record's totals are recomputed with its own locked rate,
+    factor and VAT, and the pool charge follows the new total.
+    Lines that already had a price, and closed (withdrawn) records, are never touched.
+    Returns [(record_label, old_total_nis, new_total_nis, [(pool, old, new)])]."""
+    from app.models.estimate import Estimate
+    price = float(price_usd or 0)
+    oid = _oid(asset_id)
+    if price <= 0 or oid is None:
+        return []
+    col = Estimate._get_collection()
+    vat_now = _vat()
+    out = []
+    query = {'status': 'pending',
+             'items': {'$elemMatch': {'asset': oid, '$or': [{'unit_price_usd': None}, {'unit_price_usd': 0},
+                                                            {'unit_price_usd': {'$exists': False}}]}}}
+    for d in col.find(query, {'items': 1, 'usd_rate': 1, 'maintenance_factor': 1, 'vat_factor': 1,
+                              'total_nis': 1, 'task_name': 1, 'allocation_number': 1}):
+        items = d.get('items') or []
+        for i in items:
+            if i.get('asset') == oid and not i.get('unit_price_usd'):
+                i['unit_price_usd'] = price
+        vat = float(d.get('vat_factor') or vat_now)
+        new_usd, new_nis = totals(items, d.get('usd_rate'), d.get('maintenance_factor'), vat)
+        # only lines of this item that are still at 0 change - a concurrent edit of the record wins
+        col.update_one({'_id': d['_id']},
+                       {'$set': {'items.$[l].unit_price_usd': price, 'total_usd': new_usd, 'total_nis': new_nis}},
+                       array_filters=[{'l.asset': oid, '$or': [{'l.unit_price_usd': None}, {'l.unit_price_usd': 0}]}])
+        pools = sync_pools(d['_id'], new_nis, d.get('usd_rate'))
+        label = f"{d.get('task_name') or ''} (#{d.get('allocation_number') or ''})"
+        out.append((label, round(float(d.get('total_nis') or 0), 2), new_nis, pools))
+    return out

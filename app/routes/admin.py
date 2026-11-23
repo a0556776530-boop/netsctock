@@ -93,7 +93,7 @@ class ChangeOwnPasswordForm(FlaskForm):
     submit           = SubmitField('Save')
 
 
-VALID_ROLES = ('super_admin', 'admin', 'viewer', 'warehouse')
+VALID_ROLES = ('super_admin', 'admin', 'viewer', 'warehouse', 'reception')
 
 def _role_choices(t, include_super=True):
     choices = []
@@ -103,11 +103,12 @@ def _role_choices(t, include_super=True):
         ('admin',     t.get('role_admin',     'Admin')),
         ('viewer',    t.get('role_viewer',    'Viewer')),
         ('warehouse', t.get('role_warehouse', 'Warehouse')),
+        ('reception', t.get('role_reception', 'Reception')),
     ]
     return choices
 
 # Roles an admin (non-super) is allowed to assign
-_ADMIN_ASSIGNABLE_ROLES = {'admin', 'viewer', 'warehouse'}
+_ADMIN_ASSIGNABLE_ROLES = {'admin', 'viewer', 'warehouse', 'reception'}
 
 
 def _localize_user_form(form, t, is_new=True):

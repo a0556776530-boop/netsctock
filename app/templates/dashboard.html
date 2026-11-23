@@ -179,6 +179,8 @@
               <div class="role-avatar-sm role-admin"><i class="bi bi-crown-fill"></i></div>
               {% elif u.role == 'warehouse' %}
               <div class="role-avatar-sm role-tech"><i class="bi bi-box-seam-fill"></i></div>
+              {% elif u.role == 'reception' %}
+              <div class="role-avatar-sm role-tech"><i class="bi bi-inbox-fill"></i></div>
               {% else %}
               <div class="role-avatar-sm role-viewer"><i class="bi bi-eye-fill"></i></div>
               {% endif %}
@@ -194,6 +196,7 @@
                   {% if u.role == 'super_admin' %}{{ t.role_super_admin or 'Super Admin' }}
                   {% elif u.role == 'admin' %}{{ t.role_admin }}
                   {% elif u.role == 'warehouse' %}{{ t.role_warehouse }}
+                  {% elif u.role == 'reception' %}{{ t.role_reception }}
                   {% elif u.role == 'technician' %}{{ t.role_technician }}
                   {% else %}{{ t.role_viewer }}{% endif %}
                 </span>

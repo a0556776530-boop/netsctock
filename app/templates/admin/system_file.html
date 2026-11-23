@@ -1,0 +1,455 @@
+{% extends 'base.html' %}
+{% block title %}{{ t.sf_title }}{% endblock %}
+{% block page_title %}{{ t.sf_title }}{% endblock %}
+
+{% block extra_head %}
+<style>
+  .sf-wrap { display:grid; grid-template-columns: 250px minmax(0, 1fr); gap:1.5rem; align-items:start; }
+  @media (max-width: 991.98px) { .sf-wrap { grid-template-columns: 1fr; } .sf-toc { display:none; } }
+
+  /* table of contents */
+  .sf-toc { position:sticky; top:64px; max-height:calc(100vh - 80px); overflow:auto; background:var(--bs-body-bg);
+            border:1px solid var(--bs-border-color); border-radius:.85rem; padding:.9rem .6rem .9rem .8rem; }
+  .sf-toc-h { font-size:.72rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#64748b; padding:0 .45rem .5rem; }
+  .sf-toc a { display:block; text-decoration:none; color:#334155; font-size:.84rem; line-height:1.35; padding:.32rem .5rem;
+              border-radius:.45rem; border-inline-start:2px solid transparent; transition:background .15s, color .15s; }
+  .sf-toc a:hover { background:#f1f5f9; color:#0b3b60; }
+  .sf-toc a.lvl2 { padding-inline-start:1.3rem; font-size:.79rem; color:#64748b; }
+  .sf-toc a.active { background:#e8f1fb; color:#1d6fb8; border-inline-start-color:#1d6fb8; font-weight:600; }
+
+  /* toolbar (edit mode) */
+  .sf-bar { position:sticky; top:56px; z-index:20; display:flex; flex-wrap:wrap; gap:.3rem; align-items:center;
+            background:rgba(255,255,255,.96); backdrop-filter:blur(6px); border:1px solid var(--bs-border-color);
+            border-radius:.85rem; padding:.45rem .55rem; margin-bottom:1rem; box-shadow:0 4px 14px rgba(15,23,42,.06); }
+  .sf-bar .sep { width:1px; height:24px; background:var(--bs-border-color); margin:0 .2rem; }
+  .sf-bar .btn { --bs-btn-padding-y:.28rem; --bs-btn-padding-x:.5rem; --bs-btn-font-size:.88rem; }
+  .sf-bar .btn-tool { background:transparent; border:1px solid transparent; color:#334155; }
+  .sf-bar .btn-tool:hover { background:#f1f5f9; border-color:#e2e8f0; }
+  .sf-bar .btn-tool:focus-visible { outline:2px solid #1d6fb8; outline-offset:1px; }
+  .sf-bar .btn-tool.on { background:#e8f1fb; color:#1d6fb8; border-color:#cfe2f7; }
+  .sf-bar select { width:auto; font-size:.86rem; padding-top:.25rem; padding-bottom:.25rem; }
+  .sf-state { font-size:.8rem; color:#64748b; white-space:nowrap; }
+  .sf-state.dirty { color:#b45309; } .sf-state.saved { color:#15803d; } .sf-state.err { color:#b91c1c; }
+
+  /* the page itself */
+  .sf-paper { background:#fff; border:1px solid var(--bs-border-color); border-radius:.85rem; box-shadow:0 1px 3px rgba(15,23,42,.05);
+              padding:2.6rem 3rem; max-width:980px; color:#1f2937; font-size:.97rem; line-height:1.7; }
+  @media (max-width: 575.98px) { .sf-paper { padding:1.4rem 1.1rem; } }
+  .sf-paper[contenteditable="true"] { outline:none; box-shadow:0 0 0 3px rgba(29,111,184,.14), 0 1px 3px rgba(15,23,42,.05); border-color:#9cc3ea; }
+  .sf-paper h1 { font-size:1.6rem; font-weight:800; color:#0b3b60; margin:2.4rem 0 1rem; padding-bottom:.45rem; border-bottom:3px solid #1d6fb8; scroll-margin-top:7.5rem; }
+  .sf-paper h1:first-child { margin-top:0; }
+  .sf-paper h2 { font-size:1.22rem; font-weight:700; color:#1d6fb8; margin:1.8rem 0 .7rem; scroll-margin-top:7.5rem; }
+  .sf-paper h3 { font-size:1.04rem; font-weight:700; color:#0b3b60; margin:1.3rem 0 .5rem; }
+  .sf-paper p { margin:0 0 .7rem; }
+  .sf-paper ul, .sf-paper ol { margin:0 0 .9rem; padding-inline-start:1.5rem; }
+  .sf-paper li { margin-bottom:.3rem; }
+  .sf-paper code { font-family:Consolas, monospace; font-size:.86em; background:#eef2f7; color:#0f172a; padding:.08rem .35rem; border-radius:.3rem; direction:ltr; unicode-bidi:embed; }
+  .sf-paper pre { direction:ltr; text-align:left; background:#f1f5f9; border-inline-end:4px solid #64748b; border-radius:.45rem;
+                  padding:.8rem 1rem; font-family:Consolas, monospace; font-size:.83rem; white-space:pre-wrap; word-break:break-word; margin:0 0 1rem; }
+  .sf-paper table { width:100%; border-collapse:collapse; margin:0 0 1.1rem; font-size:.9rem; }
+  .sf-paper th { background:#0b3b60; color:#fff; font-weight:700; padding:.5rem .65rem; border:1px solid #0b3b60; text-align:start; }
+  .sf-paper td { padding:.45rem .65rem; border:1px solid #cbd5e1; vertical-align:top; }
+  .sf-paper tbody tr:nth-child(even) td { background:#f8fafc; }
+  .sf-paper td.sf-key { background:#e8f1fb !important; font-weight:600; }
+  .sf-paper td.sf-c, .sf-paper th.sf-c { text-align:center; }
+  .sf-paper td p { margin:0 0 .3rem; } .sf-paper td p:last-child { margin:0; }
+  .sf-paper .sf-box { border-inline-start:5px solid #1d6fb8; background:#e8f1fb; border-radius:.5rem; padding:.8rem 1rem; margin:0 0 1rem; }
+  .sf-paper .sf-box p { margin:0 0 .35rem; } .sf-paper .sf-box p:last-child { margin:0; }
+  .sf-paper .sf-box-ok { border-color:#15803d; background:#ecfdf3; }
+  .sf-paper .sf-box-warn { border-color:#b45309; background:#fff7e6; }
+  .sf-paper .sf-box-bad { border-color:#b91c1c; background:#fef2f2; }
+  .sf-paper .sf-box-purple { border-color:#6d28d9; background:#f5f3ff; }
+  .sf-paper .sf-cover { text-align:center; padding:1rem 0 1.6rem; margin-bottom:1.2rem; border-bottom:2px solid #1d6fb8; }
+  .sf-paper .sf-cover-title { font-size:2.1rem; font-weight:800; color:#0b3b60; margin:0; }
+  .sf-paper .sf-cover-sub { color:#64748b; margin:.3rem 0 0; }
+  .sf-paper a { color:#1d6fb8; }
+  .sf-paper mark { background:#fef08a; padding:0 .1rem; }
+
+  .sf-empty { text-align:center; padding:4rem 1rem; color:#64748b; }
+  .sf-print-head { display:none; }
+
+  @media print {
+    @page { size:A4; margin:16mm 15mm; }
+    #sidebar, .topbar, nav, header, footer, .site-footer, .sf-toc, .sf-bar, .sf-actions, .sf-banner, .alert, #pricesToggle { display:none !important; }
+    main { padding:0 !important; }
+    .sf-wrap { display:block; }
+    .sf-paper { border:0; box-shadow:none !important; padding:0; max-width:none; font-size:10.5pt; }
+    .sf-paper h1 { break-before:page; font-size:17pt; } .sf-paper h1:first-of-type { break-before:auto; }
+    .sf-paper h2, .sf-paper h3 { break-after:avoid; }
+    .sf-paper tr, .sf-paper .sf-box, .sf-paper pre { break-inside:avoid; }
+    .sf-paper th { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    .sf-paper td, .sf-paper .sf-box { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    .sf-print-head { display:block; font-size:8.5pt; color:#64748b; border-bottom:1px solid #cbd5e1; padding-bottom:4px; margin-bottom:10px; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{# ── header: what this is, when it was last changed, actions ───────────── #}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 sf-actions">
+  <div class="small text-muted">
+    {% if mode == 'version' %}
+      <i class="bi bi-clock-history me-1"></i>{{ t.sf_version_of }} {{ (version.saved_at | localtime).strftime('%d/%m/%Y %H:%M') if version.saved_at else '' }}{% if version.saved_by %} · {{ version.saved_by }}{% endif %}
+    {% elif doc %}
+      <i class="bi bi-pencil-square me-1"></i>{{ t.sf_last_change }} <span id="sfUpdated">{{ (doc.updated_at | localtime).strftime('%d/%m/%Y %H:%M') if doc.updated_at else '' }}</span>
+      · <span id="sfUpdatedBy">{{ doc.updated_by or '' }}</span>
+    {% endif %}
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if mode == 'view' %}
+      <a href="{{ url_for('admin.system_file_edit') }}" class="btn btn-sm btn-primary"><i class="bi bi-pencil me-1"></i>{{ t.sf_edit }}</a>
+      {% if doc %}<a href="{{ url_for('admin.system_file_versions') }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-clock-history me-1"></i>{{ t.sf_versions }}</a>
+      <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer me-1"></i>{{ t.sf_print }}</button>{% endif %}
+      <a href="{{ url_for('admin.settings', tab='about') }}#sysdoc" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-{{ 'right' if dir_html == 'rtl' else 'left' }} me-1"></i>{{ t.sf_back }}</a>
+    {% elif mode == 'edit' %}
+      <a href="{{ url_for('admin.system_file_page') }}" class="btn btn-sm btn-outline-secondary" id="sfDone"><i class="bi bi-eye me-1"></i>{{ t.sf_done }}</a>
+    {% else %}
+      <form method="POST" action="{{ url_for('admin.system_file_restore', vid=version.id) }}" class="d-inline"
+            onsubmit='return confirm({{ t.sf_restore_confirm | tojson }})'>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-sm btn-warning"><i class="bi bi-arrow-counterclockwise me-1"></i>{{ t.sf_restore }}</button>
+      </form>
+      <a href="{{ url_for('admin.system_file_versions') }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-{{ 'right' if dir_html == 'rtl' else 'left' }} me-1"></i>{{ t.sf_versions }}</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if doc and doc.pending_html and mode != 'version' %}
+<div class="alert alert-info d-flex flex-wrap align-items-center gap-2 sf-banner" role="status">
+  <i class="bi bi-stars fs-5"></i>
+  <div class="flex-grow-1"><strong>{{ t.sf_pending_title }}</strong> {{ t.sf_pending_body }}</div>
+  <form method="POST" action="{{ url_for('admin.system_file_pending') }}" class="d-flex gap-2"
+        onsubmit='return this.action.value !== "switch" || confirm({{ t.sf_pending_confirm | tojson }})'>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="">
+    <button type="submit" class="btn btn-sm btn-primary" onclick="this.form.action.value='switch'">{{ t.sf_pending_switch }}</button>
+    <button type="submit" class="btn btn-sm btn-outline-secondary" onclick="this.form.action.value='keep'">{{ t.sf_pending_keep }}</button>
+  </form>
+</div>
+{% endif %}
+
+{% if mode == 'version' %}
+<div class="alert alert-warning small sf-banner"><i class="bi bi-info-circle me-1"></i>{{ t.sf_version_hint }}</div>
+{% endif %}
+
+{% if not html and mode == 'view' %}
+<div class="sf-paper sf-empty">
+  <i class="bi bi-journal-richtext d-block mb-2" style="font-size:2.4rem; color:#94a3b8;"></i>
+  <p class="mb-3">{{ t.sf_empty }}</p>
+  <a href="{{ url_for('admin.system_file_edit') }}" class="btn btn-primary btn-sm"><i class="bi bi-pencil me-1"></i>{{ t.sf_start }}</a>
+</div>
+{% else %}
+<div class="sf-wrap">
+  <aside class="sf-toc" aria-label="{{ t.sf_toc }}">
+    <div class="sf-toc-h">{{ t.sf_toc }}</div>
+    <nav id="sfToc"></nav>
+  </aside>
+
+  <div>
+    {% if mode == 'edit' %}
+    <div class="sf-bar" role="toolbar" aria-label="{{ t.sf_toolbar }}">
+      <select class="form-select form-select-sm" id="sfBlock" aria-label="{{ t.sf_style }}">
+        <option value="p">{{ t.sf_normal }}</option>
+        <option value="h1">{{ t.sf_h1 }}</option>
+        <option value="h2">{{ t.sf_h2 }}</option>
+        <option value="h3">{{ t.sf_h3 }}</option>
+      </select>
+      <span class="sep"></span>
+      <button type="button" class="btn btn-tool" data-cmd="bold" title="{{ t.sf_bold }} (Ctrl+B)" aria-label="{{ t.sf_bold }}"><i class="bi bi-type-bold"></i></button>
+      <button type="button" class="btn btn-tool" data-cmd="italic" title="{{ t.sf_italic }} (Ctrl+I)" aria-label="{{ t.sf_italic }}"><i class="bi bi-type-italic"></i></button>
+      <button type="button" class="btn btn-tool" data-cmd="underline" title="{{ t.sf_underline }} (Ctrl+U)" aria-label="{{ t.sf_underline }}"><i class="bi bi-type-underline"></i></button>
+      <span class="sep"></span>
+      <button type="button" class="btn btn-tool" data-cmd="insertUnorderedList" title="{{ t.sf_ul }}" aria-label="{{ t.sf_ul }}"><i class="bi bi-list-ul"></i></button>
+      <button type="button" class="btn btn-tool" data-cmd="insertOrderedList" title="{{ t.sf_ol }}" aria-label="{{ t.sf_ol }}"><i class="bi bi-list-ol"></i></button>
+      <button type="button" class="btn btn-tool" data-act="box" title="{{ t.sf_box }}" aria-label="{{ t.sf_box }}"><i class="bi bi-chat-square-text"></i></button>
+      <span class="sep"></span>
+      <div class="dropdown">
+        <button type="button" class="btn btn-tool dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="{{ t.sf_table }}">
+          <i class="bi bi-table"></i>
+        </button>
+        <ul class="dropdown-menu shadow-sm">
+          <li><button type="button" class="dropdown-item" data-act="table"><i class="bi bi-plus-square me-2"></i>{{ t.sf_table_new }}</button></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><button type="button" class="dropdown-item" data-act="row-add"><i class="bi bi-arrow-down-square me-2"></i>{{ t.sf_row_add }}</button></li>
+          <li><button type="button" class="dropdown-item" data-act="col-add"><i class="bi bi-arrow-{{ 'left' if dir_html == 'rtl' else 'right' }}-square me-2"></i>{{ t.sf_col_add }}</button></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><button type="button" class="dropdown-item text-danger" data-act="row-del"><i class="bi bi-dash-square me-2"></i>{{ t.sf_row_del }}</button></li>
+          <li><button type="button" class="dropdown-item text-danger" data-act="col-del"><i class="bi bi-dash-square me-2"></i>{{ t.sf_col_del }}</button></li>
+          <li><button type="button" class="dropdown-item text-danger" data-act="table-del"><i class="bi bi-trash3 me-2"></i>{{ t.sf_table_del }}</button></li>
+        </ul>
+      </div>
+      <button type="button" class="btn btn-tool" data-cmd="removeFormat" title="{{ t.sf_clear }}" aria-label="{{ t.sf_clear }}"><i class="bi bi-eraser"></i></button>
+      <span class="sep"></span>
+      <button type="button" class="btn btn-tool" data-cmd="undo" title="{{ t.sf_undo }} (Ctrl+Z)" aria-label="{{ t.sf_undo }}"><i class="bi bi-arrow-counterclockwise"></i></button>
+      <button type="button" class="btn btn-tool" data-cmd="redo" title="{{ t.sf_redo }} (Ctrl+Y)" aria-label="{{ t.sf_redo }}"><i class="bi bi-arrow-clockwise"></i></button>
+      <span class="ms-auto d-flex align-items-center gap-2">
+        <span class="sf-state saved" id="sfState" aria-live="polite"><i class="bi bi-check2-circle me-1"></i>{{ t.sf_state_saved }}</span>
+        <button type="button" class="btn btn-sm btn-success" id="sfSave"><i class="bi bi-floppy me-1"></i>{{ t.sf_save }}</button>
+      </span>
+    </div>
+    {% endif %}
+
+    <div class="sf-print-head">{{ t.sf_print_head }}{% if doc and doc.updated_at %} · {{ t.sf_last_change }} {{ (doc.updated_at | localtime).strftime('%d/%m/%Y %H:%M') }}{% endif %}</div>
+    <article class="sf-paper" id="sfDoc" dir="rtl" lang="he"
+             {% if mode == 'edit' %}contenteditable="true" spellcheck="true" aria-label="{{ t.sf_title }}"{% endif %}>{{ html | safe }}</article>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var doc = document.getElementById('sfDoc');
+  if (!doc) return;
+  var toc = document.getElementById('sfToc');
+  var MODE = {{ mode | tojson }};
+
+  // ── table of contents from the headings, with the current chapter highlighted ──
+  function buildToc() {
+    if (!toc) return;
+    toc.innerHTML = '';
+    var n = 0;
+    doc.querySelectorAll('h1, h2').forEach(function (h) {
+      var text = (h.textContent || '').trim();
+      if (!text) return;
+      h.id = 'sf-h-' + (++n);
+      var a = document.createElement('a');
+      a.href = '#' + h.id;
+      a.textContent = text;
+      a.className = h.tagName === 'H2' ? 'lvl2' : 'lvl1';
+      a.addEventListener('click', function (e) { e.preventDefault(); h.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+      toc.appendChild(a);
+    });
+  }
+  buildToc();
+  var spyTick = null;
+  window.addEventListener('scroll', function () {
+    if (spyTick) return;
+    spyTick = setTimeout(function () {
+      spyTick = null;
+      var cur = null;
+      doc.querySelectorAll('h1[id], h2[id]').forEach(function (h) { if (h.getBoundingClientRect().top < 120) cur = h.id; });
+      toc.querySelectorAll('a').forEach(function (a) { a.classList.toggle('active', a.getAttribute('href') === '#' + cur); });
+    }, 80);
+  }, { passive: true });
+
+  if (MODE !== 'edit') return;
+
+  // ── editing ─────────────────────────────────────────────────────────────
+  var T = {
+    saved: {{ t.sf_state_saved | tojson }}, dirty: {{ t.sf_state_dirty | tojson }}, saving: {{ t.sf_state_saving | tojson }},
+    err: {{ t.sf_state_err | tojson }}, leave: {{ t.sf_leave | tojson }}, noTable: {{ t.sf_no_table | tojson }}
+  };
+  var rev = {{ meta.rev | tojson }};
+  var state = document.getElementById('sfState');
+  var saveBtn = document.getElementById('sfSave');
+  var block = document.getElementById('sfBlock');
+  var dirty = false, saving = false;
+  try { document.execCommand('defaultParagraphSeparator', false, 'p'); document.execCommand('styleWithCSS', false, false); } catch (e) {}
+
+  // the browser sometimes writes bold / italic / underline as <span style=...>: turn those into real tags,
+  // so the formatting survives the server-side cleaner
+  function normalize(root) {
+    root.querySelectorAll('span[style], font').forEach(function (sp) {
+      var st = sp.getAttribute('style') || '', inner = sp;
+      var wrap = function (tag) { var el = document.createElement(tag); el.innerHTML = inner.innerHTML; inner.innerHTML = ''; inner.appendChild(el); };
+      if (/font-weight\s*:\s*(bold|[6-9]00)/i.test(st)) wrap('strong');
+      if (/font-style\s*:\s*italic/i.test(st)) wrap('em');
+      if (/text-decoration[^;]*underline/i.test(st)) wrap('u');
+      while (sp.firstChild) sp.parentNode.insertBefore(sp.firstChild, sp);
+      sp.remove();
+    });
+    root.querySelectorAll('b').forEach(function (x) { var el = document.createElement('strong'); el.innerHTML = x.innerHTML; x.replaceWith(el); });
+    root.querySelectorAll('i').forEach(function (x) { var el = document.createElement('em'); el.innerHTML = x.innerHTML; x.replaceWith(el); });
+  }
+  if (!doc.innerHTML.trim()) doc.innerHTML = '<h1>' + {{ t.sf_title | tojson }} + '</h1><p><br></p>';
+
+  function setState(kind, text) {
+    state.className = 'sf-state ' + kind;
+    var icon = { saved: 'bi-check2-circle', dirty: 'bi-dot', saving: 'bi-arrow-repeat', err: 'bi-exclamation-triangle' }[kind];
+    state.innerHTML = '<i class="bi ' + icon + ' me-1"></i>';
+    state.appendChild(document.createTextNode(text));
+  }
+  var tocTimer = null;
+  function changed() {
+    if (!dirty) { dirty = true; setState('dirty', T.dirty); }
+    clearTimeout(tocTimer); tocTimer = setTimeout(buildToc, 600);
+  }
+  doc.addEventListener('input', changed);
+  window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = T.leave; return T.leave; } });
+
+  function save() {
+    if (saving) return;
+    saving = true; saveBtn.disabled = true; setState('saving', T.saving);
+    var body = doc.cloneNode(true);
+    body.querySelectorAll('[id]').forEach(function (el) { el.removeAttribute('id'); });
+    normalize(body);
+    fetch({{ url_for('admin.system_file_save') | tojson }}, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': document.querySelector('meta[name=csrf-token]').content },
+      body: JSON.stringify({ html: body.innerHTML, rev: rev })
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (res.ok && res.j.ok) {
+          rev = res.j.rev; dirty = false; setState('saved', T.saved);
+          var u = document.getElementById('sfUpdated'), b = document.getElementById('sfUpdatedBy');
+          if (u) u.textContent = res.j.updated_at; if (b) b.textContent = res.j.updated_by;
+        } else {
+          setState('err', T.err);
+          alert(res.j.error || T.err);
+        }
+      })
+      .catch(function () { setState('err', T.err); alert(T.err); })
+      .finally(function () { saving = false; saveBtn.disabled = false; });
+  }
+  saveBtn.addEventListener('click', save);
+  document.addEventListener('keydown', function (e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    var k = (e.code || '').replace('Key', '').toLowerCase();   // e.code works with a Hebrew keyboard layout too
+    if (k === 's') { e.preventDefault(); save(); return; }
+    var cmd = { b: 'bold', i: 'italic', u: 'underline' }[k];
+    if (cmd && document.activeElement === doc) { e.preventDefault(); document.execCommand(cmd, false, null); changed(); syncBar(); }
+  });
+  document.getElementById('sfDone').addEventListener('click', function (e) {
+    if (dirty && !confirm(T.leave)) e.preventDefault(); else dirty = false;
+  });
+
+  // keep the selection inside the page while toolbar buttons are clicked
+  document.querySelectorAll('.sf-bar button').forEach(function (b) { b.addEventListener('mousedown', function (e) { e.preventDefault(); }); });
+
+  document.querySelectorAll('[data-cmd]').forEach(function (b) {
+    b.addEventListener('click', function () { doc.focus(); document.execCommand(b.dataset.cmd, false, null); changed(); syncBar(); });
+  });
+  block.addEventListener('change', function () {
+    doc.focus(); document.execCommand('formatBlock', false, '<' + block.value + '>'); changed(); syncBar();
+  });
+
+  function caretNode() {
+    var s = window.getSelection();
+    if (!s.rangeCount) return null;
+    var n = s.getRangeAt(0).startContainer;
+    if (n.nodeType === 3) n = n.parentNode;
+    return doc.contains(n) ? n : null;
+  }
+  function closest(sel) { var n = caretNode(); return n ? n.closest(sel) : null; }
+
+  function syncBar() {
+    ['bold', 'italic', 'underline', 'insertUnorderedList', 'insertOrderedList'].forEach(function (c) {
+      var b = document.querySelector('[data-cmd="' + c + '"]');
+      try { b.classList.toggle('on', document.queryCommandState(c)); } catch (e) {}
+    });
+    var h = closest('h1, h2, h3');
+    block.value = h ? h.tagName.toLowerCase() : 'p';
+    document.querySelector('[data-act="box"]').classList.toggle('on', !!closest('.sf-box'));
+  }
+  document.addEventListener('selectionchange', function () { if (document.activeElement === doc) syncBar(); });
+
+  // ── note box ────────────────────────────────────────────────────────────
+  function toggleBox() {
+    var box = closest('.sf-box');
+    if (box) {                       // unwrap
+      while (box.firstChild) box.parentNode.insertBefore(box.firstChild, box);
+      box.remove();
+    } else {
+      var blk = closest('p, h1, h2, h3, ul, ol, pre');
+      if (!blk || blk.closest('td, th')) return;
+      if (blk.tagName === 'LI') blk = blk.parentNode;
+      var d = document.createElement('div');
+      d.className = 'sf-box sf-box-info';
+      blk.parentNode.insertBefore(d, blk);
+      d.appendChild(blk);
+    }
+    changed(); syncBar();
+  }
+
+  // ── tables ──────────────────────────────────────────────────────────────
+  function newTable() {
+    var th = '<th>' + {{ t.sf_col | tojson }} + ' 1</th><th>' + {{ t.sf_col | tojson }} + ' 2</th><th>' + {{ t.sf_col | tojson }} + ' 3</th>';
+    var row = '<tr><td><br></td><td><br></td><td><br></td></tr>';
+    var first = '<tr><td id="sfNewCell"><br></td><td><br></td><td><br></td></tr>';
+    doc.focus();
+    document.execCommand('insertHTML', false, '<table><thead><tr>' + th + '</tr></thead><tbody>' + first + row + '</tbody></table><p><br></p>');
+    var cell = document.getElementById('sfNewCell');
+    if (cell) {                      // put the cursor in the first cell, ready to type
+      cell.removeAttribute('id');
+      var r = document.createRange(); r.selectNodeContents(cell); r.collapse(true);
+      var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    }
+    changed();
+  }
+  function cellIndex(cell) { return Array.prototype.indexOf.call(cell.parentNode.children, cell); }
+  function tableAct(act) {
+    var cell = closest('td, th');
+    if (!cell) { alert(T.noTable); return; }
+    var tr = cell.parentNode, table = cell.closest('table'), i = cellIndex(cell);
+    if (act === 'row-add') {
+      var nr = document.createElement('tr');
+      var cols = tr.children.length;
+      for (var k = 0; k < cols; k++) { var td = document.createElement('td'); td.innerHTML = '<br>'; nr.appendChild(td); }
+      if (tr.parentNode.tagName === 'THEAD') {
+        var tb = table.tBodies[0] || table.appendChild(document.createElement('tbody'));
+        tb.insertBefore(nr, tb.firstChild);
+      } else tr.parentNode.insertBefore(nr, tr.nextSibling);
+    } else if (act === 'row-del') {
+      if (table.rows.length <= 1) table.remove(); else tr.remove();
+    } else if (act === 'col-add') {
+      Array.prototype.forEach.call(table.rows, function (r) {
+        var ref = r.children[i];
+        var c = document.createElement(r.parentNode.tagName === 'THEAD' ? 'th' : 'td');
+        c.innerHTML = '<br>';
+        r.insertBefore(c, ref ? ref.nextSibling : null);
+      });
+    } else if (act === 'col-del') {
+      if (tr.children.length <= 1) table.remove();
+      else Array.prototype.forEach.call(table.rows, function (r) { if (r.children[i]) r.children[i].remove(); });
+    } else if (act === 'table-del') {
+      table.remove();
+    }
+    changed();
+  }
+
+  document.querySelectorAll('[data-act]').forEach(function (b) {
+    b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    b.addEventListener('click', function () {
+      var a = b.dataset.act;
+      if (a === 'box') toggleBox();
+      else if (a === 'table') newTable();
+      else tableAct(a);
+    });
+  });
+
+  // ── paste: keep structure (headings, lists, tables), drop styling and anything unsafe ──
+  var KEEP = { H1:1, H2:1, H3:1, H4:1, P:1, BR:1, STRONG:1, B:1, EM:1, I:1, U:1, UL:1, OL:1, LI:1, TABLE:1, THEAD:1,
+               TBODY:1, TR:1, TH:1, TD:1, PRE:1, CODE:1, A:1 };
+  function cleanNode(node, out) {
+    node.childNodes.forEach(function (c) {
+      if (c.nodeType === 3) { out.appendChild(document.createTextNode(c.textContent)); return; }
+      if (c.nodeType !== 1 || /^(SCRIPT|STYLE|META|LINK|TITLE|XML|O:P)$/i.test(c.tagName)) return;
+      var tag = c.tagName.toUpperCase();
+      if (KEEP[tag]) {
+        var el = document.createElement(tag === 'B' ? 'strong' : tag === 'I' ? 'em' : tag.toLowerCase());
+        if (tag === 'A' && /^https?:/i.test(c.getAttribute('href') || '')) el.setAttribute('href', c.getAttribute('href'));
+        if ((tag === 'TD' || tag === 'TH') && c.getAttribute('colspan')) el.setAttribute('colspan', c.getAttribute('colspan'));
+        cleanNode(c, el); out.appendChild(el);
+      } else cleanNode(c, out);
+    });
+  }
+  doc.addEventListener('paste', function (e) {
+    var cd = e.clipboardData || window.clipboardData;
+    if (!cd) return;
+    e.preventDefault();
+    var html = cd.getData('text/html');
+    if (html) {
+      var src = new DOMParser().parseFromString(html, 'text/html').body;
+      var frag = document.createElement('div');
+      cleanNode(src, frag);
+      document.execCommand('insertHTML', false, frag.innerHTML);
+    } else {
+      document.execCommand('insertText', false, cd.getData('text/plain'));
+    }
+    changed();
+  });
+})();
+</script>
+{% endblock %}

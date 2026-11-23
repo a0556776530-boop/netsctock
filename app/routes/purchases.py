@@ -188,6 +188,56 @@ def purchase_history():
     return render_template('purchases/history.html', purchases=purchases)
 
 
+# ── Reception: signed orders only, read-only, with file downloads ─────────────
+RECEPTION_STATUS = 'Order Signed'
+
+
+def _reception_allowed():
+    if current_user.is_warehouse:
+        abort(403)
+
+
+def _reception_purchase(id):
+    """A purchase the reception page may show: only one whose order is signed."""
+    _reception_allowed()
+    purchase = get_or_404(Purchase, id)
+    if purchase.status != RECEPTION_STATUS:
+        abort(404)
+    return purchase
+
+
+@purchases_bp.route('/reception')
+@login_required
+def reception():
+    _reception_allowed()
+    q = (request.args.get('q') or '').strip()
+    purchases = list(Purchase.objects(status=RECEPTION_STATUS).only(
+        'name', 'emf', 'requirement', 'order', 'estimate_number', 'bom_date', 'bom_file',
+        'order_file', 'created_at', 'items', 'status').order_by('-created_at'))
+    if q:
+        ql = q.lower()
+        purchases = [p for p in purchases
+                     if any(ql in (v or '').lower() for v in (p.name, p.emf, p.requirement, p.order, p.estimate_number))]
+    return render_template('purchases/reception.html', purchases=purchases, q=q)
+
+
+@purchases_bp.route('/reception/<id>')
+@login_required
+def reception_detail(id):
+    purchase = _reception_purchase(id)
+    return render_template('purchases/reception_detail.html', purchase=purchase)
+
+
+@purchases_bp.route('/reception/<id>/file/<which>')
+@login_required
+def reception_file(id, which):
+    purchase = _reception_purchase(id)
+    name = {'bom': purchase.bom_file, 'order': purchase.order_file}.get(which)
+    if not name:
+        abort(404)
+    return send_from_directory(_bom_dir(), name, as_attachment=True)
+
+
 @purchases_bp.route('/new', methods=['GET', 'POST'])
 @login_required
 def new_purchase():

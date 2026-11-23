@@ -40,6 +40,11 @@ class User(UserMixin, me.Document):
     def is_warehouse(self):
         return self.role == 'warehouse'
 
+    @property
+    def is_reception(self):
+        """Reception sees only the reception page: signed purchase orders, read-only."""
+        return self.role == 'reception'
+
 
 _user_cache: dict = {}  # {user_id: (User, timestamp)}
 

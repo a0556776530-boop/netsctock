@@ -69,3 +69,92 @@ def load_bundled(folder, build_date=None):
             set__uploaded_at=datetime.utcnow(), set__uploaded_by=BUNDLED_BY)
         done.append(kind)
     return done
+
+
+# ── The in-system edition: the system file as an editable page ───────────────
+class SystemText(me.Document):
+    """The system file as HTML, read and edited inside the system (one row, id 'main').
+    source: 'bundled' = came with a version update and nobody edited it since; 'edited' = a person saved it.
+    pending_*: a newer edition that came with an update while the page held a person's edits -
+    it waits for a super admin to switch to it, so an update never overwrites someone's work."""
+    meta = {'collection': 'system_text', 'strict': False}
+    MAX_CHARS = 8 * 1024 * 1024
+
+    key          = me.StringField(primary_key=True, default='main')
+    html         = me.StringField(required=True)
+    rev          = me.IntField(default=1)          # +1 on every save, guards against two editors at once
+    source       = me.StringField(default='bundled')
+    updated_at   = me.DateTimeField(default=datetime.utcnow)
+    updated_by   = me.StringField(max_length=100)
+    pending_html = me.StringField()
+    pending_at   = me.DateTimeField()
+
+
+class SystemTextVersion(me.Document):
+    """An earlier state of the page - kept so any save, restore or update can be undone."""
+    meta = {'collection': 'system_text_versions', 'strict': False, 'ordering': ['-saved_at'],
+            'indexes': ['-saved_at']}
+    KEEP = 30
+
+    html     = me.StringField(required=True)
+    rev      = me.IntField()
+    saved_at = me.DateTimeField(default=datetime.utcnow)
+    saved_by = me.StringField(max_length=100)
+    note     = me.StringField(max_length=200)
+
+    @classmethod
+    def keep(cls, html, rev, by, note):
+        cls(html=html, rev=rev, saved_at=datetime.utcnow(), saved_by=by, note=note).save()
+        old = [v.id for v in cls.objects.only('id').order_by('-saved_at').skip(cls.KEEP)]
+        if old:
+            cls.objects(id__in=old).delete()
+
+
+def save_text(html, by, base_rev=None, note='edit', source='edited'):
+    """Store a new state of the page. The state it replaces goes to the versions.
+    Returns the new rev, or None when someone else saved since base_rev (nothing is written)."""
+    cur = SystemText.objects(key='main').first()
+    if cur is None:
+        SystemText(key='main', html=html, rev=1, source=source, updated_at=datetime.utcnow(), updated_by=by).save()
+        return 1
+    if base_rev is not None and int(base_rev) != (cur.rev or 1):
+        return None
+    if cur.html == html and cur.source == source:
+        return cur.rev
+    new_rev = (cur.rev or 1) + 1
+    # compare-and-set on rev: two saves at the same moment cannot both win
+    ok = SystemText.objects(key='main', rev=cur.rev).update_one(
+        set__html=html, set__rev=new_rev, set__source=source,
+        set__updated_at=datetime.utcnow(), set__updated_by=by)
+    if not ok:
+        return None
+    SystemTextVersion.keep(cur.html, cur.rev, cur.updated_by, note)
+    return new_rev
+
+
+def load_bundled_text(folder):
+    """Put the in-system edition that ships with this version (system_file.html) in place.
+    - nothing there yet, or what is there came from an earlier update -> the new edition goes in
+      (the old one is kept in the versions);
+    - a person edited the page -> it is NOT touched; the new edition waits as 'pending' until a
+      super admin switches to it from the page.
+    Returns 'loaded', 'pending' or None."""
+    import os
+    path = os.path.join(folder, 'system_file.html')
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding='utf-8') as f:
+        html = f.read()
+    from app.utils.html_clean import clean_html
+    html = clean_html(html)
+    if not html.strip() or len(html) > SystemText.MAX_CHARS:
+        return None
+    cur = SystemText.objects(key='main').first()
+    if cur is not None and cur.html == html:
+        return None
+    if cur is None or cur.source == 'bundled':
+        return 'loaded' if save_text(html, BUNDLED_BY, note='update', source='bundled') else None
+    if cur.pending_html == html:
+        return None
+    SystemText.objects(key='main').update_one(set__pending_html=html, set__pending_at=datetime.utcnow())
+    return 'pending'

@@ -131,6 +131,8 @@ def register(bp):
             from app.models.system_doc import SystemDoc
             ctx['sysdocs'] = {d.kind: d for d in SystemDoc.objects.exclude('data')}
             ctx['sysdoc_max_mb'] = SystemDoc.MAX_BYTES // (1024 * 1024)
+            from app.models.system_doc import SystemText
+            ctx['sf_text'] = SystemText.objects(key='main').exclude('html').first()
         return render_template('admin/settings.html', **ctx)
 
     # ── System file (תיק מערכת): PDF to read, Word to edit ──────────────────
@@ -192,6 +194,114 @@ def register(bp):
             audit('system', 'sysdoc_delete', doc.filename, kind.upper())
             flash(t.get('sysdoc_deleted', '{name} removed.').format(name=doc.filename), 'warning')
         return redirect(url_for('admin.settings', tab='about') + '#sysdoc')
+
+    # ── The system file as a page inside the system: read, edit, versions ────
+    def _sf_meta(cur):
+        return {'rev': cur.rev if cur else 0,
+                'updated_at': current_app.jinja_env.filters['localtime'](cur.updated_at).strftime('%d/%m/%Y %H:%M')
+                              if cur and cur.updated_at else '',
+                'updated_by': (cur.updated_by if cur else '') or ''}
+
+    @bp.route('/settings/system-file', methods=['GET'])
+    @login_required
+    def system_file_page():
+        _need_super()
+        from app.models.system_doc import SystemText
+        cur = SystemText.objects(key='main').first()
+        return render_template('admin/system_file.html', doc=cur, mode='view', meta=_sf_meta(cur),
+                               html=cur.html if cur else '')
+
+    @bp.route('/settings/system-file/edit', methods=['GET'])
+    @login_required
+    def system_file_edit():
+        _need_super()
+        from app.models.system_doc import SystemText
+        cur = SystemText.objects(key='main').first()
+        return render_template('admin/system_file.html', doc=cur, mode='edit', meta=_sf_meta(cur),
+                               html=cur.html if cur else '')
+
+    @bp.route('/settings/system-file/save', methods=['POST'])
+    @login_required
+    def system_file_save():
+        _need_super()
+        from flask import jsonify
+        from app.models.system_doc import SystemText, save_text
+        from app.utils.html_clean import clean_html
+        t = getattr(g, 't', {})
+        data = request.get_json(silent=True) or {}
+        raw = data.get('html')
+        if not isinstance(raw, str):
+            return jsonify(ok=False, error=t.get('sf_err_empty', 'Nothing to save.')), 400
+        if len(raw) > SystemText.MAX_CHARS:
+            return jsonify(ok=False, error=t.get('sf_err_size', 'The file is too big to save.')), 413
+        html = clean_html(raw)
+        if not html.strip():
+            return jsonify(ok=False, error=t.get('sf_err_empty', 'Nothing to save.')), 400
+        try:
+            base = int(data.get('rev') or 0)
+        except (TypeError, ValueError):
+            base = 0
+        cur = SystemText.objects(key='main').only('rev').first()
+        rev = save_text(html, current_user.name, base_rev=base if cur else None, note='edit')
+        if rev is None:
+            return jsonify(ok=False, conflict=True,
+                           error=t.get('sf_err_conflict', 'Someone else saved the file in the meantime. Your text is still here: copy it, reload the page and add it again.')), 409
+        audit('system', 'sysfile_edit', 'system file', f'rev {rev}, {len(html) / 1024:,.0f} KB')
+        cur = SystemText.objects(key='main').first()
+        return jsonify(ok=True, **_sf_meta(cur))
+
+    @bp.route('/settings/system-file/versions', methods=['GET'])
+    @login_required
+    def system_file_versions():
+        _need_super()
+        from app.models.system_doc import SystemTextVersion
+        vs = list(SystemTextVersion.objects.exclude('html').order_by('-saved_at'))
+        return render_template('admin/system_file_versions.html', versions=vs)
+
+    @bp.route('/settings/system-file/versions/<vid>', methods=['GET'])
+    @login_required
+    def system_file_version(vid):
+        _need_super()
+        from app.models.system_doc import SystemText, SystemTextVersion
+        from app.utils.mongo_helpers import get_or_404
+        v = get_or_404(SystemTextVersion, vid)
+        cur = SystemText.objects(key='main').first()
+        return render_template('admin/system_file.html', doc=cur, mode='version', version=v, meta=_sf_meta(cur),
+                               html=v.html)
+
+    @bp.route('/settings/system-file/versions/<vid>/restore', methods=['POST'])
+    @login_required
+    def system_file_restore(vid):
+        _need_super()
+        from app.models.system_doc import SystemTextVersion, save_text
+        from app.utils.mongo_helpers import get_or_404
+        t = getattr(g, 't', {})
+        v = get_or_404(SystemTextVersion, vid)
+        save_text(v.html, current_user.name, note='before restore')
+        audit('system', 'sysfile_restore', 'system file',
+              f'restored the version of {v.saved_at.strftime("%d/%m/%Y %H:%M") if v.saved_at else "?"}')
+        flash(t.get('sf_restored', 'The version was restored. The text it replaced is in the earlier versions.'), 'success')
+        return redirect(url_for('admin.system_file_page'))
+
+    @bp.route('/settings/system-file/pending', methods=['POST'])
+    @login_required
+    def system_file_pending():
+        """A newer edition came with an update while the page held edits: switch to it, or keep the edits."""
+        _need_super()
+        from app.models.system_doc import SystemText, save_text
+        t = getattr(g, 't', {})
+        cur = SystemText.objects(key='main').first()
+        if not cur or not cur.pending_html:
+            return redirect(url_for('admin.system_file_page'))
+        if request.form.get('action') == 'switch':
+            save_text(cur.pending_html, current_user.name, note='before the new edition', source='bundled')
+            audit('system', 'sysfile_new_edition', 'system file', 'switched to the edition from the update')
+            flash(t.get('sf_switched', 'The new edition is in. Your edited text is kept in the earlier versions.'), 'success')
+        else:
+            audit('system', 'sysfile_keep_edits', 'system file', 'kept the edited text, new edition dismissed')
+            flash(t.get('sf_kept', 'Your edited text stays. The new edition was dismissed.'), 'info')
+        SystemText.objects(key='main').update_one(unset__pending_html=True, unset__pending_at=True)
+        return redirect(url_for('admin.system_file_page'))
 
     @bp.route('/settings/rates', methods=['POST'])
     @login_required

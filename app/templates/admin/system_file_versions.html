@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+{% block title %}{{ t.sf_versions }}{% endblock %}
+{% block page_title %}{{ t.sf_versions }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <span class="text-muted small"><i class="bi bi-info-circle me-1"></i>{{ t.sf_versions_hint }}</span>
+  <a href="{{ url_for('admin.system_file_page') }}" class="btn btn-sm btn-outline-secondary">
+    <i class="bi bi-arrow-{{ 'right' if dir_html == 'rtl' else 'left' }} me-1"></i>{{ t.sf_back_to_file }}
+  </a>
+</div>
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>{{ t.sf_v_when }}</th>
+          <th>{{ t.sf_v_who }}</th>
+          <th>{{ t.sf_v_what }}</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for v in versions %}
+        <tr>
+          <td class="small text-nowrap">{{ (v.saved_at | localtime).strftime('%d/%m/%Y %H:%M') if v.saved_at else '—' }}</td>
+          <td class="small">{{ v.saved_by or '—' }}</td>
+          <td class="small text-muted">{{ t.get('sf_note_' ~ (v.note or 'edit').replace(' ', '_'), v.note) }}</td>
+          <td class="text-end"><a href="{{ url_for('admin.system_file_version', vid=v.id) }}" class="btn btn-sm btn-outline-primary">
+            <i class="bi bi-eye me-1"></i>{{ t.sf_v_open }}</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="text-center text-muted py-5">{{ t.sf_versions_empty }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

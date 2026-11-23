@@ -304,6 +304,20 @@
       <p class="set-sub">{{ t.get('sysdoc_desc', 'Keep the system documentation here. PDF for reading, Word for editing: download the Word file, edit it, and upload it back.') }}</p>
     </div>
     <div class="card-body">
+      <div class="sf-entry d-flex flex-wrap align-items-center gap-3 mb-3">
+        <div class="sf-entry-ic"><i class="bi bi-journal-text"></i></div>
+        <div class="flex-grow-1" style="min-width:200px;">
+          <div class="fw-bold">{{ t.sf_card_title }}</div>
+          <div class="small text-muted">{{ t.sf_card_desc }}
+            {% if sf_text %}<span class="text-nowrap">· {{ t.sf_last_change }} <span dir="ltr">{{ (sf_text.updated_at | localtime).strftime('%d/%m/%Y %H:%M') if sf_text.updated_at else '' }}</span>{% if sf_text.updated_by %} · {{ sf_text.updated_by }}{% endif %}</span>{% endif %}
+          </div>
+          {% if sf_text and sf_text.pending_html %}<div class="small text-primary fw-semibold mt-1"><i class="bi bi-stars me-1"></i>{{ t.sf_pending_title }}</div>{% endif %}
+        </div>
+        <div class="d-flex gap-2">
+          <a href="{{ url_for('admin.system_file_page') }}" class="btn btn-sm btn-primary"><i class="bi bi-book me-1"></i>{{ t.sf_open }}</a>
+          <a href="{{ url_for('admin.system_file_edit') }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil me-1"></i>{{ t.sf_edit }}</a>
+        </div>
+      </div>
       <div class="row g-3">
         {% for kind, icon, color, label in [('pdf', 'bi-file-earmark-pdf-fill', '#dc2626', t.get('sysdoc_pdf', 'PDF - for reading')),
                                             ('docx', 'bi-file-earmark-word-fill', '#2563eb', t.get('sysdoc_docx', 'Word - for editing'))] %}
@@ -359,6 +373,8 @@
     </div>
   </div>
   <style>
+    .sf-entry { border:1px solid #cfe2f7; background:linear-gradient(135deg, #f3f8fe 0%, #ffffff 70%); border-radius:.85rem; padding:1rem 1.1rem; }
+    .sf-entry-ic { width:48px; height:48px; border-radius:.75rem; display:grid; place-items:center; background:#1d6fb8; color:#fff; font-size:1.45rem; flex-shrink:0; }
     .sysdoc-slot { border:1px solid var(--bs-border-color); border-radius:.75rem; padding:1rem 1.1rem; background:var(--bs-body-bg); }
   </style>
   <script>

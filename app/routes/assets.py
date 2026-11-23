@@ -634,11 +634,39 @@ def edit(id):
             _changes = (_changes + '; ' if _changes else '') + ('photo removed' if photo_data == 'REMOVE' else 'photo changed')
         if _changes:
             audit('inventory', 'update', asset.serial_number, _changes)
+        if asset.price_usd and asset.price_usd > 0 and _before.get('Price USD') != asset.price_usd:
+            _fill_price_in_allocations(asset, t)
         flash(t.get('flash_asset_updated', 'Asset updated successfully.'), 'success')
         return redirect(url_for('assets.list_assets'))
 
     return render_template('assets/form.html', form=form, asset=asset,
                            title=t.get('form_title_edit_asset', 'Edit Asset'))
+
+
+def _fill_price_in_allocations(asset, t):
+    """The item now has a price: active allocations / estimates that hold it at 0 take it,
+    and their pools are charged the difference."""
+    from app.utils.price_sync import fill_missing_prices
+    try:
+        done = fill_missing_prices(asset.id, asset.price_usd)
+    except Exception:
+        current_app.logger.exception('fill_missing_prices failed for %s', asset.id)
+        return
+    if not done:
+        return
+    try:
+        from app.routes.estimates import _invalidate_list_cache
+        _invalidate_list_cache()
+    except Exception:
+        pass
+    for label, old, new, pools in done:
+        extra = '; '.join(f'pool {p}: {o:,.2f} -> {n:,.2f}' for p, o, n in pools)
+        audit('allocations', 'price_filled', label,
+              f'{asset.serial_number}: {old:,.2f} -> {new:,.2f} NIS' + (f'; {extra}' if extra else ''))
+    n_pools = sum(len(p) for _, _, _, p in done)
+    flash(t.get('flash_price_filled', 'The new price went into {n} allocations/estimates that held this item without a price.'
+                ).format(n=len(done)) + ((' ' + t.get('flash_price_filled_pools', '{p} pool charges were updated.').format(p=n_pools))
+                                         if n_pools else ''), 'info')
 
 
 def _detach_asset_everywhere(asset_oid):
