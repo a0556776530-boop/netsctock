@@ -121,7 +121,7 @@
                     <span class="fw-bold text-uppercase small" style="letter-spacing:.06em; color:#1a5fa8;">
                       {{ t.col_total_cost }}
                     </span>
-                    <span class="fw-bold font-monospace" style="font-size:1.4rem; color:#1a5fa8;" id="grandTotal">—</span>
+                    <span class="fw-bold font-monospace money" style="font-size:1.4rem; color:#1a5fa8;" id="grandTotal">—</span>
                   </div>
                 </td>
               </tr>
@@ -217,8 +217,8 @@
         '<td class="text-center">'                        + stockBadge + '</td>' +
         (a.no_price
           ? '<td class="text-end" colspan="2">' + NO_PRICE + '</td>'
-          : '<td class="text-end small font-monospace">$'     + a.price_usd.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) + '</td>' +
-            '<td class="text-end small font-monospace">'      + fmt(calcILS(a.price_usd, 1)) + '</td>') +
+          : '<td class="text-end small font-monospace"><span class="money">$'     + a.price_usd.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) + '</span></td>' +
+            '<td class="text-end small font-monospace"><span class="money">'      + fmt(calcILS(a.price_usd, 1)) + '</span></td>') +
         '<td class="text-end">' +
         (added
           ? '<button type="button" class="btn btn-sm btn-success py-0 px-2" onclick="removeAsset(\'' + a.id + '\')" title="Click to remove">' +
@@ -281,8 +281,8 @@
           ' style="width:75px; margin:auto;"' +
           ' oninput="changeQty(\'' + id + '\',this.value)">' +
         '</td>' +
-        '<td class="text-end small font-monospace">' + (a.no_price ? NO_PRICE : fmt(calcILS(a.price_usd, 1))) + '</td>' +
-        '<td class="text-end small font-monospace fw-semibold" id="line_' + id + '">' + fmt(calcILS(a.price_usd, s.qty)) + '</td>' +
+        '<td class="text-end small font-monospace">' + (a.no_price ? NO_PRICE : '<span class="money">' + fmt(calcILS(a.price_usd, 1)) + '</span>') + '</td>' +
+        '<td class="text-end small font-monospace fw-semibold money" id="line_' + id + '">' + fmt(calcILS(a.price_usd, s.qty)) + '</td>' +
         '<td class="text-end">' +
           '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="removeAsset(\'' + id + '\')">' +
             '<i class="bi bi-trash3"></i>' +

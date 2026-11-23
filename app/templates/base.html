@@ -19,6 +19,17 @@
   <meta name="apple-mobile-web-app-title" content="NetStock">
   <meta name="theme-color" content="#1e293b">
   {% block extra_head %}{% endblock %}
+  <style>
+    /* "hide prices" eye: every price is wrapped in .money */
+    .money { transition: filter .2s ease, opacity .2s ease; }
+    html.prices-hidden .money { filter: blur(7px); opacity: .55; user-select: none; pointer-events: none; }
+    #pricesToggle { display: none; }
+    html.has-money #pricesToggle { display: inline-flex; }
+    html.prices-hidden #pricesToggle { background: #1e293b; border-color: #1e293b; color: #fff; }
+  </style>
+  <script>
+    try { if (localStorage.getItem('netstock.hidePrices') === '1') document.documentElement.classList.add('prices-hidden'); } catch (e) {}
+  </script>
   {% if current_user.is_authenticated %}
   <script>
     window.APP_ME_ID = {{ current_user.id | string | tojson }};
@@ -236,6 +247,13 @@
       </div>
       <h6 class="mb-0 text-muted fw-normal">{% block page_title %}{% endblock %}</h6>
       <div class="d-flex align-items-center gap-2">
+        <button type="button" id="pricesToggle" aria-pressed="false"
+                class="btn btn-sm btn-outline-secondary align-items-center gap-1"
+                data-hide="{{ t.prices_hide }}" data-show="{{ t.prices_show }}"
+                title="{{ t.prices_hide }}">
+          <i class="bi bi-eye"></i>
+          <span class="d-none d-md-inline">{{ t.prices_label }}</span>
+        </button>
         <a href="{{ url_for('main.set_lang', code='he' if lang == 'en' else 'en') }}"
            class="btn btn-sm btn-outline-secondary fw-semibold"
            title="{{ 'Switch to Hebrew' if lang == 'en' else 'Switch to English' }}">
@@ -291,6 +309,30 @@
 
 <script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+<script>
+/* Eye button: hide / show every price (.money) on the page. The choice is kept in this browser. */
+(function () {
+  var root = document.documentElement;
+  var btn = document.getElementById('pricesToggle');
+  if (!btn) return;
+  function paint() {
+    var hidden = root.classList.contains('prices-hidden');
+    btn.querySelector('i').className = hidden ? 'bi bi-eye-slash' : 'bi bi-eye';
+    btn.title = hidden ? btn.dataset.show : btn.dataset.hide;
+    btn.setAttribute('aria-pressed', hidden ? 'true' : 'false');
+  }
+  function init() {
+    if (document.querySelector('.money')) root.classList.add('has-money');
+    paint();
+  }
+  btn.addEventListener('click', function () {
+    var hidden = root.classList.toggle('prices-hidden');
+    try { localStorage.setItem('netstock.hidePrices', hidden ? '1' : '0'); } catch (e) {}
+    paint();
+  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
 <script>
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function(){});

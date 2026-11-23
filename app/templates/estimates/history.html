@@ -70,7 +70,7 @@
             {% else %}—{% endif %}
           </td>
           <td class="small fw-semibold">{{ (e.withdrawn_by if e.status == 'withdrawn' else e.warehouse_completed_by) or '—' }}</td>
-          <td class="text-end font-monospace fw-semibold text-muted">{{ e.formatted_total }}</td>
+          <td class="text-end font-monospace fw-semibold text-muted"><span class="money">{{ e.formatted_total }}</span></td>
           <td class="text-end text-nowrap">
             <a href="{{ url_for('estimates.detail', id=e.id) }}" class="btn btn-sm btn-outline-secondary" title="{{ t.action_view }}">
               <i class="bi bi-eye"></i>
