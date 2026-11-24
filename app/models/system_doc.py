@@ -115,7 +115,11 @@ def save_text(html, by, base_rev=None, note='edit', source='edited'):
     Returns the new rev, or None when someone else saved since base_rev (nothing is written)."""
     cur = SystemText.objects(key='main').first()
     if cur is None:
-        SystemText(key='main', html=html, rev=1, source=source, updated_at=datetime.utcnow(), updated_by=by).save()
+        try:
+            SystemText(key='main', html=html, rev=1, source=source, updated_at=datetime.utcnow(),
+                       updated_by=by).save(force_insert=True)
+        except me.NotUniqueError:
+            return None   # another server worker wrote it at the same moment
         return 1
     if base_rev is not None and int(base_rev) != (cur.rev or 1):
         return None
