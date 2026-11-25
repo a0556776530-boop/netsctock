@@ -34,16 +34,16 @@
             data-requester="{{ e.task_name | lower }}"
             data-project="{{ (e.project_name or '') | lower }}">
           <td>
-            <span class="badge bg-purple font-monospace" style="background:#8b5cf6!important;">{{ e.allocation_number or '—' }}</span>
+            <span class="badge bg-purple font-monospace" style="background:#8b5cf6;">{{ e.allocation_number or '—' }}</span>
           </td>
           <td class="fw-semibold">
             <a href="{{ url_for('estimates.detail', id=e.id) }}" class="text-decoration-none">{% if e.project_name %}{{ e.project_name }}{% else %}<span class="fst-italic fw-normal">{{ t.no_project }}</span>{% endif %}</a>{% if e.budget_status == 'received' %} <i class="bi bi-cash-coin text-success ms-1" title="{{ t.budget_st_received }}"></i>{% elif e.budget_status == 'not_received' %} <i class="bi bi-exclamation-diamond text-warning ms-1" title="{{ t.budget_st_none }}"></i>{% endif %}
           </td>
           <td>{{ e.task_name }}</td>
-          <td class="small">{{ e.created_date.strftime('%d %b %Y') }}</td>
-          <td class="small {% if e.valid_until < now.date() %}text-danger fw-semibold{% endif %}">
-            {{ e.valid_until.strftime('%d %b %Y') }}
-            {% if e.valid_until < now.date() %}<span class="badge bg-danger-subtle text-danger border border-danger-subtle x-small ms-1">{{ t.badge_expired }}</span>{% endif %}
+          <td class="small">{{ e.created_date.strftime('%d/%m/%Y') if e.created_date else '—' }}</td>
+          <td class="small {% if e.valid_until and e.valid_until < now.date() %}text-danger fw-semibold{% endif %}">
+            {{ e.valid_until.strftime('%d/%m/%Y') if e.valid_until else '—' }}
+            {% if e.valid_until and e.valid_until < now.date() %}<span class="badge bg-danger-subtle text-danger border border-danger-subtle x-small ms-1">{{ t.badge_expired }}</span>{% endif %}
           </td>
           <td class="text-end font-monospace fw-semibold text-success"><span class="money">{{ e.formatted_total_usd }}</span></td>
           <td class="text-end font-monospace fw-semibold text-success"><span class="money">{{ e.formatted_total }}</span></td>
@@ -57,7 +57,7 @@
             </a>
             {% if current_user.is_admin %}
             <form method="POST" action="{{ url_for('estimates.delete', id=e.id) }}" class="d-inline"
-                  onsubmit="return confirm('{{ t.confirm_delete_estimate.format(name=e.task_name) }}')">
+                  data-confirm="{{ t.confirm_delete_estimate.format(name=e.task_name) }}" onsubmit="return confirm(this.dataset.confirm)">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button type="submit" class="btn btn-sm btn-outline-danger" title="{{ t.action_delete }}">
                 <i class="bi bi-trash3"></i>

@@ -23,6 +23,7 @@ class EstimateItem(me.EmbeddedDocument):
 class Estimate(me.Document):
     meta = {
         'collection': 'estimates',
+        'strict': False,
         'index_background': True,
         'indexes': [
             'status',

@@ -283,15 +283,18 @@
 {% endblock %}
 
 {% block scripts %}
+{% set prog = purchase.delivery_progress %}{% set prog_received = prog[0] %}{% set prog_total = prog[1] %}
 <script>
 (function () {
   var alreadyReceived = {{ prog_received }};
   var grandTotal      = {{ prog_total }};
-  var unitsLabel      = '{{ t.get("receive_units_short","units") }}';
+  var unitsLabel      = {{ t.get("receive_units_short","units")|tojson }};
 
   function getInputs() {
     return Array.from(document.querySelectorAll('.rcv-input'));
   }
+
+  function put(id, v) { var el = document.getElementById(id); if (el) el.textContent = v; }   // a finished order has no session counters
 
   function recalc() {
     var inputs = getInputs();
@@ -312,15 +315,14 @@
     pct = Math.min(pct, 100);
 
     var fill = document.getElementById('progressFill');
-    fill.style.width = pct + '%';
-    fill.style.background = pct === 100 ? '#16a34a' : pct > 0 ? '#d97706' : '#94a3b8';
+    if (fill) fill.style.width = pct + '%';
+    if (fill) fill.style.background = pct === 100 ? '#16a34a' : pct > 0 ? '#d97706' : '#94a3b8';
 
-    document.getElementById('progressLabel').textContent =
-      newReceived + ' / ' + grandTotal + ' ' + unitsLabel + ' (' + pct + '%)';
+    put('progressLabel', newReceived + ' / ' + grandTotal + ' ' + unitsLabel + ' (' + pct + '%)');
 
-    document.getElementById('sessionCount').textContent = sessionUnits;
-    document.getElementById('footerSessionCount').textContent = sessionUnits;
-    document.getElementById('footerItemCount').textContent = sessionItems;
+    put('sessionCount', sessionUnits);
+    put('footerSessionCount', sessionUnits);
+    put('footerItemCount', sessionItems);
   }
 
   // Live recalc on input
@@ -365,7 +367,8 @@
   });
 
   // Fill all — set each input to its max and fire native input event
-  document.getElementById('btnFillAll').addEventListener('click', function (e) {
+  var fillAll = document.getElementById('btnFillAll');
+  if (fillAll) fillAll.addEventListener('click', function (e) {
     e.preventDefault();
     var inputs = getInputs();
     if (inputs.length === 0) return;

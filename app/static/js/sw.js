@@ -1,8 +1,6 @@
-const CACHE = 'netstock-v14';
+const CACHE = 'netstock-v15';
 const PRECACHE = [
   '/static/loading.html',
-  '/static/css/style.css',
-  '/static/js/app.js',
   '/static/img/logo.png',
   '/static/video/poster.jpg',
   // intro.mp4 (14MB) is NOT precached — too large for install; cached on first play instead
@@ -48,6 +46,7 @@ self.addEventListener('fetch', e => {
   if (url.pathname.startsWith('/static/')) {
     e.respondWith(
       caches.match(e.request).then(cached => cached || fetch(e.request).then(res => {
+        if (!res.ok) return res;   // never keep an error (a pod that is being replaced)
         const clone = res.clone();
         caches.open(CACHE).then(c => c.put(e.request, clone));
         return res;

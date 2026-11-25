@@ -16,6 +16,7 @@ class Deliverable(me.Document):
     purchasing area but is tracked on its own (no stock items)."""
     meta = {
         'collection': 'deliverables',
+        'strict': False,
         'ordering': ['-created_at'],
         'indexes': ['-created_at', 'status'],
     }

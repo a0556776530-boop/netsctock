@@ -27,7 +27,7 @@ ATTRS = {
 # the classes the editor and the bundled edition use - anything else is dropped
 CLASSES = {'sf-box', 'sf-box-info', 'sf-box-ok', 'sf-box-warn', 'sf-box-bad', 'sf-box-purple',
            'sf-c', 'sf-key', 'sf-cover', 'sf-cover-title', 'sf-cover-sub'}
-SAFE_HREF = re.compile(r'^(https?://|#|/(?!/))', re.I)
+SAFE_HREF = re.compile(r'^(https?://|#|/(?![/\\]))', re.I)
 TAG_MAP = {'b': 'strong', 'i': 'em'}
 
 
@@ -40,9 +40,10 @@ class _Cleaner(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         tag = tag.lower()
-        if self.skip or tag in DROP_WITH_CONTENT:
-            if tag not in VOID:
-                self.skip += 1
+        if tag in DROP_WITH_CONTENT:
+            self.skip += 1
+            return
+        if self.skip:
             return
         tag = TAG_MAP.get(tag, tag)
         if tag not in ALLOWED:
@@ -58,7 +59,7 @@ class _Cleaner(HTMLParser):
                 if not SAFE_HREF.match(value):
                     continue
             elif name in ('colspan', 'rowspan'):
-                if not value.isdigit() or not 1 <= int(value) <= 50:
+                if not (value.isascii() and value.isdigit()) or len(value) > 2 or not 1 <= int(value) <= 50:
                     continue
             elif name == 'class':
                 value = ' '.join(c for c in value.split() if c in CLASSES)
@@ -72,6 +73,8 @@ class _Cleaner(HTMLParser):
             self.stack.append(tag)
 
     def handle_startendtag(self, tag, attrs):
+        if tag.lower() in DROP_WITH_CONTENT and tag.lower() not in ('script', 'style', 'textarea', 'title', 'iframe', 'noscript'):
+            return                             # <svg/>, <object/>: nothing inside to drop
         self.handle_starttag(tag, attrs)
         tag = TAG_MAP.get(tag.lower(), tag.lower())
         if tag not in VOID and self.stack and self.stack[-1] == tag:
@@ -80,7 +83,7 @@ class _Cleaner(HTMLParser):
     def handle_endtag(self, tag):
         tag = tag.lower()
         if self.skip:
-            if tag in DROP_WITH_CONTENT or tag not in VOID:
+            if tag in DROP_WITH_CONTENT:
                 self.skip -= 1
             return
         tag = TAG_MAP.get(tag, tag)

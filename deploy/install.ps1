@@ -200,7 +200,7 @@ if ($kc -eq 'oc') {
 Say ''
 Say '============================================================' 'Green'
 Say '  DONE. Open the site and press Ctrl+F5.' 'Green'
-Say '  Check: the inventory page shows the red reset-stock button.' 'Green'
+Say '  Check: Settings > About shows the new version number.' 'Green'
 Say "  To undo: helm rollback $release -n $Namespace" 'Green'
 Say '============================================================' 'Green'
 try { Stop-Transcript | Out-Null } catch { }

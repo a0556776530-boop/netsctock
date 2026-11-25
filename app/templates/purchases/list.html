@@ -115,7 +115,7 @@
             <a href="{{ url_for('purchases.detail', id=p.id) }}" class="text-decoration-none">{{ p.name }}</a>
           </td>
           <td class="small text-muted" style="padding:10px 16px;">
-            {{ p.bom_date.strftime('%d %b %Y') if p.bom_date else '—' }}
+            {{ p.bom_date.strftime('%d/%m/%Y') if p.bom_date else '—' }}
           </td>
           <td class="small" style="padding:10px 16px;">{{ p.estimate_number or '—' }}</td>
           <td class="small font-monospace" style="padding:10px 24px; text-align:end;">
@@ -172,13 +172,13 @@
           </td>
           <td class="text-end text-nowrap" style="padding:10px 16px;">
             <a href="{{ url_for('purchases.detail', id=p.id) }}"
-               class="btn btn-sm rounded-circle d-inline-flex align-items-center justify-content-center"
+               title="{{ t.action_view }}" class="btn btn-sm rounded-circle d-inline-flex align-items-center justify-content-center"
                style="width:30px;height:30px;background:#dbeafe;color:#1d4ed8;border:none;">
               <i class="bi bi-eye" style="font-size:.8rem;"></i>
             </a>
             {% if current_user.can_edit and p.status not in ('Order Received in Warehouse', 'בוטל') %}
             <a href="{{ url_for('purchases.edit', id=p.id) }}"
-               class="btn btn-sm rounded-circle d-inline-flex align-items-center justify-content-center"
+               title="{{ t.btn_edit }}" class="btn btn-sm rounded-circle d-inline-flex align-items-center justify-content-center"
                style="width:30px;height:30px;background:#fef9c3;color:#854d0e;border:none;">
               <i class="bi bi-pencil" style="font-size:.8rem;"></i>
             </a>
@@ -197,7 +197,7 @@
                   onsubmit="return confirm('{% if p.status == 'Order Received in Warehouse' %}{{ t.get('confirm_delete_received_purchase','⚠️ Order received in warehouse!\n\nDeletion will automatically reduce stock quantities.\n\nDelete?') }}{% else %}{{ t.confirm_delete_purchase }}{% endif %}')">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button type="submit"
-                      class="btn btn-sm rounded-circle d-inline-flex align-items-center justify-content-center"
+                      title="{{ t.action_delete }}" class="btn btn-sm rounded-circle d-inline-flex align-items-center justify-content-center"
                       style="width:30px;height:30px;background:#fee2e2;color:#991b1b;border:none;">
                 <i class="bi bi-trash3" style="font-size:.8rem;"></i>
               </button>
@@ -344,6 +344,7 @@
         minWidth:  rect.width + 'px',
         zIndex:    '999999'
       });
+      if (rect.bottom + 4 + menu.offsetHeight > window.innerHeight) menu.style.top = Math.max(4, rect.top - menu.offsetHeight - 4) + 'px';
       _openMenu = menu;
 
     } else if (!inMenu) {
@@ -456,7 +457,7 @@
             ? '<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:.75rem;">Completed</span>'
             : (item.received_qty > 0
                 ? '<span class="badge" style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;font-size:.75rem;">Partial</span>'
-                : '<span class="badge bg-secondary-subtle text-secondary" style="font-size:.75rem;">Pending</span>')) +
+                : '<span class="badge bg-secondary-subtle text-secondary" style="font-size:.75rem;">' + {{ ('ממתין' if lang == 'he' else 'Pending')|tojson }} + '</span>')) +
         '</td>' +
       '</tr>';
     }).join('');

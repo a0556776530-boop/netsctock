@@ -51,7 +51,7 @@ def set_lang(code):
     # Extract only the path from the Referer to prevent open-redirect via a
     # spoofed Referer header pointing to an external host.
     ref = request.referrer or ''
-    safe_back = urlparse(ref).path or url_for('main.dashboard')
+    safe_back = '/' + urlparse(ref).path.replace('\\', '/').lstrip('/')
     return redirect(safe_back)
 
 
@@ -103,7 +103,7 @@ def user_activity_api():
             'status':     status,
             'diff_sec':   diff_sec,
             'diff_min':   diff_min,
-            'last_login': u.last_login.strftime('%d %b') if u.last_login else None,
+            'last_login': u.last_login.strftime('%d/%m') if u.last_login else None,
             'last_seen_utc': u.last_seen.strftime('%H:%M:%S') if u.last_seen else None,
         })
     payload = {'ok': True, 'users': result, 'now': now_utc.isoformat()}
@@ -189,7 +189,8 @@ def _dashboard_data():
                             {'$match': {'status': {'$in': ACTIVE_STATUSES}}},
                             {'$unwind': '$items'},
                             {'$match': {'items.asset': {'$exists': True, '$ne': None}}},
-                            {'$group': {'_id': '$items.asset', 'total': {'$sum': '$items.quantity'}}},
+                            {'$group': {'_id': '$items.asset', 'total': {'$sum': {'$max': [0, {'$subtract': [   # what is still on its way: ordered less received
+                                {'$ifNull': ['$items.quantity', 0]}, {'$ifNull': ['$items.received_qty', 0]}]}]}}}},
                         ])}
 
     # Low stock — use projection only, store as dicts (picklable)
@@ -205,13 +206,13 @@ def _dashboard_data():
         threshold = a.min_threshold if (a.min_threshold is not None and a.min_threshold > 0) else None
         if (threshold is not None and after <= threshold) or after < 0:
             red_line_count += 1
-            if len(low_stock_raw) < 10:
-                low_stock_raw.append(dict(
-                    id=str(a.id), component_id=a.component_id, serial_number=a.serial_number,
-                    model=a.model, quantity=a.quantity, price_usd=a.price_usd,
-                    after=after, threshold=threshold, committed=committed, purchased=purchased,
-                ))
+            low_stock_raw.append(dict(
+                id=str(a.id), component_id=a.component_id, serial_number=a.serial_number,
+                model=a.model, quantity=a.quantity, price_usd=a.price_usd,
+                after=after, threshold=threshold, committed=committed, purchased=purchased,
+            ))
     low_stock_raw.sort(key=lambda x: x['after'])
+    low_stock_raw = low_stock_raw[:10]   # the ten that are shortest
 
     purchase_status_counts = {r['_id']: r['count']
                               for r in Purchase._get_collection().aggregate([
@@ -324,6 +325,9 @@ def dashboard():
 @main_bp.route('/activity/export')
 @login_required
 def export_activity():
+    from flask import abort
+    if not current_user.is_admin:
+        abort(403)
     import io
     from flask import Response
     import openpyxl

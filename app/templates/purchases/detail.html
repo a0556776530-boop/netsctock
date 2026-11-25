@@ -37,7 +37,7 @@
             </tr>
             <tr>
               <td class="text-muted small fw-semibold" style="width:45%;">{{ t.purchase_col_bom_date }}</td>
-              <td class="small">{{ purchase.bom_date.strftime('%d %b %Y') if purchase.bom_date else '—' }}</td>
+              <td class="small">{{ purchase.bom_date.strftime('%d/%m/%Y') if purchase.bom_date else '—' }}</td>
             </tr>
             <tr>
               <td class="text-muted small fw-semibold">{{ t.purchase_col_estimate_number }}</td>
@@ -98,7 +98,7 @@
                 {% else %}<span class="text-muted">{{ t.get('order_file_none', 'Not uploaded yet') }}</span>{% endif %}
                 {% if current_user.can_edit %}
                 <form method="POST" action="{{ url_for('purchases.order_file', id=purchase.id) }}" enctype="multipart/form-data"
-                      class="d-flex gap-2 mt-2 align-items-center">
+                      class="d-flex flex-wrap gap-2 mt-2 align-items-center">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <input type="file" name="order_file" class="form-control form-control-sm" required
                          accept=".pdf,.xlsx,.xls,.csv,.doc,.docx,.png,.jpg">
@@ -123,7 +123,7 @@
             </tr>
             <tr>
               <td class="text-muted small fw-semibold">{{ t.col_created }}</td>
-              <td class="small">{{ purchase.created_at.strftime('%d %b %Y') if purchase.created_at else '—' }}</td>
+              <td class="small">{{ purchase.created_at.strftime('%d/%m/%Y') if purchase.created_at else '—' }}</td>
             </tr>
           </tbody>
         </table>

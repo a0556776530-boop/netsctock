@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% block title %}{{ estimate.allocation_number or estimate.id }} — {{ estimate.task_name }}{% endblock %}
-{% block page_title %}Allocations & Estimates{% endblock %}
+{% block page_title %}{{ t.record_type_estimate if estimate.record_type == 'estimate' else t.nav_allocations }}{% endblock %}
 
 {% block content %}
 
@@ -31,10 +31,10 @@
 
 <!-- Dates row -->
 <div class="d-flex gap-3 mb-3 small text-muted d-print-none">
-  <span><i class="bi bi-calendar3 me-1"></i>{{ t.col_date }}: <strong class="text-dark">{{ estimate.created_date.strftime('%d %b %Y') }}</strong></span>
+  <span><i class="bi bi-calendar3 me-1"></i>{{ t.col_date }}: <strong class="text-dark">{{ estimate.created_date.strftime('%d/%m/%Y') if estimate.created_date else '—' }}</strong></span>
   <span><i class="bi bi-calendar-x me-1"></i>{{ t.col_valid_until }}:
-    <strong class="{% if estimate.valid_until < now.date() %}text-danger{% else %}text-dark{% endif %}">
-      {{ estimate.valid_until.strftime('%d %b %Y') }}
+    <strong class="{% if estimate.valid_until and estimate.valid_until < now.date() %}text-danger{% else %}text-dark{% endif %}">
+      {{ estimate.valid_until.strftime('%d/%m/%Y') if estimate.valid_until else '—' }}
     </strong>
   </span>
 </div>
@@ -43,7 +43,7 @@
 <div class="d-none d-print-block mb-3">
   <h4 class="fw-bold">{{ t.record_type_estimate if estimate.record_type == 'estimate' else t.nav_allocations }} #{{ estimate.allocation_number or '—' }} — {{ estimate.task_name }}</h4>
   {% if estimate.project_name %}<div class="text-muted">{{ estimate.project_name }}</div>{% endif %}
-  <div class="small mt-1">{{ estimate.created_date.strftime('%d %b %Y') }} — {{ t.col_valid_until }}: {{ estimate.valid_until.strftime('%d %b %Y') }}</div>
+  <div class="small mt-1">{{ estimate.created_date.strftime('%d/%m/%Y') if estimate.created_date else '—' }} — {{ t.col_valid_until }}: {{ estimate.valid_until.strftime('%d/%m/%Y') if estimate.valid_until else '—' }}</div>
 </div>
 
 {% if estimate.warehouse_notes %}
@@ -71,7 +71,7 @@
         {% for item in estimate.items %}
         {% set a = item.safe_asset %}
         <tr>
-          <td class="font-monospace fw-semibold">{{ a.component_id if a else '—' }}</td>
+          <td class="font-monospace fw-semibold">{{ (a.component_id or '—') if a else '—' }}</td>
           <td class="font-monospace">{{ a.serial_number if a else '—' }}</td>
           <td class="text-center fw-bold" style="font-size:1.15rem;">{{ item.quantity }}</td>
         </tr>
@@ -101,73 +101,34 @@
 {% else %}
 {# ── Full admin view ─────────────────────────────────────────────────── #}
 <!-- Header -->
-<div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-2">
+<div class="rec-head">
   <div>
-    <div class="d-flex align-items-center gap-2 mb-1">
-      <span class="badge bg-primary font-monospace" style="font-size:.95rem; padding:.35em .65em;">
-        {{ estimate.allocation_number or '—' }}
-      </span>
-      <h5 class="mb-0 fw-bold">{{ estimate.task_name }}</h5>
-    </div>
-    <span class="text-muted small">{{ estimate.project_name or 'No project' }}</span>
+    <h2>{{ estimate.project_name or estimate.task_name }}</h2>
+    <div class="who"><span class="badge bg-primary me-1">{{ estimate.allocation_number or '—' }}</span>{{ estimate.task_name }}</div>
   </div>
-  <div class="d-flex gap-2 flex-wrap">
-    <a href="{{ url_for('estimates.list_estimates') }}" class="btn btn-sm btn-outline-secondary">
-      <i class="bi bi-arrow-left me-1"></i>{{ t.all_estimates_link }}
-    </a>
-    {% if current_user.can_edit %}
-    <a href="{{ url_for('estimates.edit', id=estimate.id) }}" class="btn btn-sm btn-primary">
-      <i class="bi bi-pencil me-1"></i>{{ t.btn_edit_estimate }}
-    </a>
-    {% endif %}
+  <div class="rec-acts">
     {% if sync %}{% include 'estimates/_sync_button.html' %}{% endif %}
-    <a href="{{ url_for('estimates.export_csv', id=estimate.id) }}" class="btn btn-sm btn-outline-success">
-      <i class="bi bi-filetype-csv me-1"></i>{{ t.nav_export }} CSV
-    </a>
     {% if current_user.can_edit %}
-    {% if estimate.status == 'pending' %}
-    {% if estimate.record_type == 'estimate' %}
+    <a href="{{ url_for('estimates.edit', id=estimate.id) }}" class="btn btn-sm btn-outline-secondary">
+      <i class="bi bi-pencil me-1"></i>{{ t.btn_edit }}
+    </a>
+    {% if estimate.status == 'pending' %}{% if estimate.record_type == 'estimate' %}
     <form method="POST" action="{{ url_for('estimates.convert_to_allocation', id=estimate.id) }}"
           onsubmit="return confirm('{{ t.confirm_convert_to_allocation }}')">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" class="btn btn-sm btn-success fw-semibold">
+      <button type="submit" class="btn btn-sm btn-primary fw-semibold">
         <i class="bi bi-arrow-right-circle me-1"></i>{{ t.btn_convert_to_allocation }}
-      </button>
-    </form>
-    <form method="POST" action="{{ url_for('estimates.withdraw', id=estimate.id) }}"
-          onsubmit="return confirm('{{ t.confirm_mark_withdrawn_est }}')">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" class="btn btn-sm btn-outline-danger fw-semibold">
-        <i class="bi bi-check2-circle me-1"></i>{{ t.btn_mark_withdrawn }}
       </button>
     </form>
     {% else %}
     <form method="POST" action="{{ url_for('estimates.withdraw', id=estimate.id) }}"
           onsubmit="return confirm('{{ t.confirm_mark_withdrawn }}')">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" class="btn btn-sm btn-success fw-semibold">
+      <button type="submit" class="btn btn-sm btn-primary fw-semibold">
         <i class="bi bi-check2-circle me-1"></i>{{ t.btn_mark_withdrawn }}
       </button>
     </form>
-    {% if current_user.is_super_admin and estimate.warehouse_status != 'completed' %}
-    {% if pool_charged %}
-    <span class="d-inline-block" tabindex="0" title="{{ t.get('convert_to_estimate_pool_block', 'An allocation linked to a pool cannot become an estimate.') }}">
-      <button type="button" class="btn btn-sm btn-outline-secondary" disabled>
-        <i class="bi bi-arrow-left-circle me-1"></i>{{ t.get('btn_convert_to_estimate', 'Move to estimate') }}
-      </button>
-    </span>
-    {% else %}
-    <form method="POST" action="{{ url_for('estimates.convert_to_estimate', id=estimate.id) }}"
-          onsubmit="return confirm('{{ t.get('confirm_convert_to_estimate', 'Move this allocation to the estimates list?') }}')">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" class="btn btn-sm btn-outline-primary fw-semibold">
-        <i class="bi bi-arrow-left-circle me-1"></i>{{ t.get('btn_convert_to_estimate', 'Move to estimate') }}
-      </button>
-    </form>
-    {% endif %}
-    {% endif %}
-    {% endif %}
-    {% endif %}
+    {% endif %}{% endif %}
     {% if estimate.status == 'withdrawn' or estimate.warehouse_status == 'completed' %}
     <form method="POST" action="{{ url_for('estimates.restore', id=estimate.id) }}"
           onsubmit="return confirm('{{ t.get('confirm_restore_any', 'Bring this allocation back to the active list?') }}')">
@@ -178,15 +139,52 @@
     </form>
     {% endif %}
     {% endif %}
-    {% if current_user.is_admin %}
-    <form method="POST" action="{{ url_for('estimates.delete', id=estimate.id) }}"
-          onsubmit="return confirm('{{ t.confirm_delete_estimate.format(name=estimate.task_name) }}')">
+    <div class="dropdown">
+      <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">{{ 'עוד' if lang == 'he' else 'More' }}</button>
+      <div class="dropdown-menu dropdown-menu-end">
+        <a class="dropdown-item" href="{{ url_for('estimates.list_estimates') }}"><i class="bi bi-list-ul"></i>{{ t.all_estimates_link }}</a>
+    <a href="{{ url_for('estimates.export_csv', id=estimate.id) }}" class="dropdown-item">
+      <i class="bi bi-filetype-csv"></i>{{ t.nav_export }} CSV
+    </a>
+        {% if current_user.can_edit and estimate.status == 'pending' %}
+        {% if estimate.record_type == 'estimate' %}
+        <form method="POST" action="{{ url_for('estimates.withdraw', id=estimate.id) }}"
+          onsubmit="return confirm('{{ t.confirm_mark_withdrawn_est }}')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-sm is-plain fw-semibold">
+        <i class="bi bi-check2-circle me-1"></i>{{ t.btn_mark_withdrawn }}
+      </button>
+    </form>
+        {% elif current_user.is_super_admin and estimate.warehouse_status != 'completed' %}
+        {% if pool_charged %}
+    <span class="d-inline-block" tabindex="0" title="{{ t.get('convert_to_estimate_pool_block', 'An allocation linked to a pool cannot become an estimate.') }}">
+      <button type="button" class="btn btn-sm btn-outline-secondary" disabled>
+        <i class="bi bi-arrow-left-circle me-1"></i>{{ t.get('btn_convert_to_estimate', 'Move to estimate') }}
+      </button>
+    </span>
+        {% else %}
+        <form method="POST" action="{{ url_for('estimates.convert_to_estimate', id=estimate.id) }}"
+          onsubmit="return confirm('{{ t.get('confirm_convert_to_estimate', 'Move this allocation to the estimates list?') }}')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-sm btn-outline-primary fw-semibold">
+        <i class="bi bi-arrow-left-circle me-1"></i>{{ t.get('btn_convert_to_estimate', 'Move to estimate') }}
+      </button>
+    </form>
+        {% endif %}
+        {% endif %}
+        {% endif %}
+        {% if current_user.is_admin %}
+        <hr class="dropdown-divider">
+        <form method="POST" action="{{ url_for('estimates.delete', id=estimate.id) }}"
+          data-confirm="{{ t.confirm_delete_estimate.format(name=estimate.task_name) }}" onsubmit="return confirm(this.dataset.confirm)">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button type="submit" class="btn btn-sm btn-outline-danger">
         <i class="bi bi-trash3 me-1"></i>{{ t.action_delete }}
       </button>
     </form>
-    {% endif %}
+        {% endif %}
+      </div>
+    </div>
   </div>
 </div>
 
@@ -397,7 +395,7 @@
           {% endif %}
           <tr>
             <td class="text-muted fw-semibold">{{ t.col_date }}</td>
-            <td>{{ estimate.created_date.strftime('%d %b %Y') }}</td>
+            <td>{{ estimate.created_date.strftime('%d/%m/%Y') if estimate.created_date else '—' }}</td>
           </tr>
           {% if estimate.withdrawn_at %}
           <tr>
@@ -440,9 +438,9 @@
           {% endif %}
           <tr>
             <td class="text-muted fw-semibold">{{ t.col_valid_until }}</td>
-            <td class="{% if estimate.valid_until < now.date() %}text-danger fw-semibold{% endif %}">
-              {{ estimate.valid_until.strftime('%d %b %Y') }}
-              {% if estimate.valid_until < now.date() %}
+            <td class="{% if estimate.valid_until and estimate.valid_until < now.date() %}text-danger fw-semibold{% endif %}">
+              {{ estimate.valid_until.strftime('%d/%m/%Y') if estimate.valid_until else '—' }}
+              {% if estimate.valid_until and estimate.valid_until < now.date() %}
               <span class="badge bg-danger-subtle text-danger border border-danger-subtle x-small ms-1">{{ t.badge_expired }}</span>
               {% endif %}
             </td>

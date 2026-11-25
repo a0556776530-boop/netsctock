@@ -41,79 +41,15 @@
 </div>
 {% endif %}
 
-<div class="row g-3 mb-4">
-  <div class="col-6 col-md-3">
-    <div class="card border-0 shadow-sm text-center py-3">
-      <div class="text-muted small mb-1">{{ t.pool_card_total }}</div>
-      <div class="fw-bold fs-5">{{ pool.fmt(pool.total_amount) }}</div>
-    </div>
-  </div>
-  <div class="col-6 col-md-3">
-    <div class="card border-0 shadow-sm text-center py-3">
-      <div class="text-muted small mb-1">{{ t.pool_card_consumed }}</div>
-      <div class="fw-bold fs-5 {% if is_deficit %}text-danger fw-bold{% else %}text-danger{% endif %}">
-        {{ pool.fmt(pool.consumed_amount) }}
-        {% if is_deficit %}<i class="bi bi-arrow-up-circle-fill ms-1 small"></i>{% endif %}
-      </div>
-    </div>
-  </div>
-  <div class="col-6 col-md-3">
-    <div class="card border-0 shadow-sm text-center py-3 {% if is_deficit %}border border-danger{% endif %}"
-         {% if is_deficit %}style="background:rgba(220,53,69,.04);"{% endif %}>
-      <div class="text-muted small mb-1">{{ t.pool_card_balance }}</div>
-      <div class="fw-bold fs-5 {% if is_deficit %}text-danger{% elif pool.balance < pool.total_amount * 0.15 %}text-danger{% else %}text-success{% endif %}">
-        {{ pool.fmt(pool.balance) }}
-        {% if is_deficit %}
-          <i class="bi bi-arrow-down-circle-fill ms-1 small"></i>
-          <span class="badge bg-danger align-middle ms-1" style="font-size:.6rem; vertical-align:middle;">{{ t.pool_badge_deficit }}</span>
-        {% endif %}
-      </div>
-    </div>
-  </div>
-  <div class="col-6 col-md-3">
-    <div class="card border-0 shadow-sm text-center py-3 {% if is_deficit %}border border-danger{% endif %}"
-         {% if is_deficit %}style="background:rgba(220,53,69,.04);"{% endif %}>
-      <div class="text-muted small mb-1">{{ t.pool_card_utilization }}</div>
-      <div class="fw-bold fs-5 {% if is_deficit %}text-danger{% endif %}">{{ display_pct }}%</div>
-    </div>
-  </div>
+<div class="pool-hero {{ 'neg' if is_deficit or pool.balance < (pool.total_amount or 0) * 0.15 }}">
+  <div class="big"><span>{{ t.pool_card_balance }}</span><b>{{ pool.fmt(pool.balance) }}</b>{% if is_deficit %} <em class="badge bg-danger align-middle fst-normal">{{ t.pool_badge_deficit }}</em>{% endif %}</div>
+  <div><span>{{ t.pool_card_consumed }}</span><b>{{ pool.fmt(pool.consumed_amount) }}</b></div>
+  <div><span>{{ t.pool_card_total }}</span><b>{{ pool.fmt(pool.total_amount) }}</b></div>
+  <div><span>{{ t.pool_card_utilization }}</span><b>{{ display_pct }}%</b></div>
+  <div class="meter"><i style="width:{{ pct }}%"></i></div>
 </div>
 
-{# ── Progress bar ── #}
-<div class="mb-4">
-  {% if is_deficit %}
-  {# Deficit: full danger bar + overflow stripe animation #}
-  <div class="position-relative" style="height:14px; border-radius:7px; background:#f8d7da; overflow:hidden;">
-    <div class="progress-bar bg-danger w-100 h-100 position-absolute top-0 start-0"
-         style="border-radius:7px;
-                background: repeating-linear-gradient(
-                  -45deg,
-                  #dc3545,
-                  #dc3545 8px,
-                  #b02a37 8px,
-                  #b02a37 16px
-                ) !important;
-                animation: deficit-stripe 1.2s linear infinite;">
-    </div>
-  </div>
-  <style>
-    @keyframes deficit-stripe {
-      0%   { background-position: 0 0; }
-      100% { background-position: 22.6px 0; }
-    }
-  </style>
-  {% else %}
-  <div class="progress" style="height:12px; border-radius:6px;">
-    <div class="progress-bar {{ bar_color }}" style="width:{{ pct }}%;"></div>
-  </div>
-  {% endif %}
-</div>
-
-{% if pool.notes %}
-<div class="alert alert-light border mb-4 small">
-  <i class="bi bi-sticky me-1 text-muted"></i>{{ pool.notes }}
-</div>
-{% endif %}
+{% if pool.notes %}<div class="alert alert-light border mb-4 small" style="white-space:pre-line;"><i class="bi bi-sticky me-1 text-muted"></i>{{ pool.notes }}</div>{% endif %}
 
 {# ── Transactions table ── #}
 <div class="card border-0 shadow-sm">
@@ -157,12 +93,13 @@
             {% endif %}
           </td>
           <td class="text-end fw-semibold">{{ pool.fmt(tx.amount_drawn) }}</td>
-          <td class="small text-muted">{{ tx.created_at.strftime('%d %b %Y') if tx.created_at else '—' }}</td>
+          <td class="small text-muted">{{ tx.created_at.strftime('%d/%m/%Y') if tx.created_at else '—' }}</td>
           <td class="small text-muted">{{ tx.notes or '' }}</td>
           {% if current_user.can_edit %}
           <td class="text-end">
             <form method="POST" action="{{ url_for('pools.unlink_estimate', id=pool.id, tx_index=loop.index0) }}"
-                  onsubmit="return confirm('{{ t.pool_confirm_unlink.replace('{amt}', pool.fmt(tx.amount_drawn)) | replace("'", "\\'") }}')">
+                  data-confirm="{{ t.pool_confirm_unlink.replace('{amt}', pool.fmt(tx.amount_drawn)) }}" onsubmit="return confirm(this.dataset.confirm)">
+              <input type="hidden" name="estimate_id" value="{{ tx.to_mongo().get('estimate') }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button type="submit" class="btn btn-sm btn-outline-danger" title="{{ t.pool_btn_unlink }}">
                 <i class="bi bi-x-lg"></i>

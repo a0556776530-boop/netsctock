@@ -29,7 +29,7 @@
         <tr><td class="text-muted small fw-semibold">{{ t.purchase_col_status }}</td><td>
           {% set k = 'deliverable_status_' ~ d.status.lower().replace(' ', '_') %}
           <span class="badge" style="background:{{ status_colors.get(d.status, '#475569') }};">{{ t[k] if k in t else d.status }}</span></td></tr>
-        <tr><td class="text-muted small fw-semibold">{{ t.get('deliverable_col_budget_date', 'Budget received') }}</td><td class="small">{{ d.budget_date.strftime('%d %b %Y') if d.budget_date else '—' }}</td></tr>
+        <tr><td class="text-muted small fw-semibold">{{ t.get('deliverable_col_budget_date', 'Budget received') }}</td><td class="small">{{ d.budget_date.strftime('%d/%m/%Y') if d.budget_date else '—' }}</td></tr>
         <tr><td class="text-muted small fw-semibold">{{ t.purchase_col_amount }}</td><td class="small font-monospace fw-semibold">{% if d.amount %}{{ '{:,.2f}'.format(d.amount) }}{% else %}—{% endif %}</td></tr>
         {% set ck = 'purchase_currency_' ~ (d.currency or 'ILS').lower().replace(' ', '_') %}
         <tr><td class="text-muted small fw-semibold">{{ t.purchase_col_currency }}</td><td class="small">{{ t[ck] if ck in t else d.currency }}</td></tr>
@@ -37,7 +37,7 @@
         <tr><td class="text-muted small fw-semibold">{{ t.purchase_col_requirement }}</td><td class="small">{{ d.requirement or '—' }}</td></tr>
         <tr><td class="text-muted small fw-semibold">{{ t.purchase_col_order }}</td><td class="small">{{ d.order or '—' }}</td></tr>
         <tr><td class="text-muted small fw-semibold">{{ t.get('purchase_col_notes', 'Notes') }}</td><td class="small" style="white-space:pre-line;">{{ d.notes or '—' }}</td></tr>
-        <tr><td class="text-muted small fw-semibold">{{ t.col_created }}</td><td class="small">{{ d.created_at.strftime('%d %b %Y') if d.created_at else '—' }}</td></tr>
+        <tr><td class="text-muted small fw-semibold">{{ t.col_created }}</td><td class="small">{{ d.created_at.strftime('%d/%m/%Y') if d.created_at else '—' }}</td></tr>
       </tbody>
     </table>
   </div></div>

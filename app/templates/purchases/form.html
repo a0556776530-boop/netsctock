@@ -154,7 +154,7 @@
           <tbody id="itemsBody">
             {% set restore_items = (purchase.items if (is_edit and purchase.items) else prefill_items) or [] %}
             {% for item in restore_items %}
-            {% set a = item.asset %}
+            {% set a = item.safe_asset if item.safe_asset is defined else item.asset %}
             {% set qty = item.quantity %}
             <tr class="item-row" data-asset-id="{{ a.id if a else '' }}">
               <td>

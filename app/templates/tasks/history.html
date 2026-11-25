@@ -6,7 +6,7 @@
 {% block content %}
 
 <div class="d-flex justify-content-between align-items-center mb-3">
-  <span class="text-muted small">{{ tasks | length }} completed task{{ 's' if tasks | length != 1 }}</span>
+  <span class="text-muted small">{{ tasks | length }} {{ 'משימות שהושלמו' if lang == 'he' else 'completed tasks' }}</span>
   <a href="{{ url_for('tasks.list_tasks') }}" class="btn btn-outline-secondary btn-sm">
     <i class="bi bi-arrow-left me-1"></i>{{ t.back_to_tasks }}
   </a>

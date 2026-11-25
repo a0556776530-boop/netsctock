@@ -180,5 +180,5 @@ def delete(id):
     task = get_or_404(Task, id)
     title = task.title
     task.delete()
-    flash(f'Task "{title}" deleted.', 'warning')
+    flash(f'המשימה "{title}" נמחקה.' if getattr(g, 'lang', 'he') == 'he' else f'Task "{title}" deleted.', 'warning')
     return redirect(url_for('tasks.list_tasks'))

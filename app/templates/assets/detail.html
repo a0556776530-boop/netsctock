@@ -6,7 +6,7 @@
 <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
   <div>
     <h5 class="mb-0 fw-bold">{{ asset.serial_number }}</h5>
-    <span class="text-muted small">{{ asset.asset_type.name if asset.asset_type else '' }}
+    <span class="text-muted small">{{ asset.safe_asset_type.name if asset.safe_asset_type else '' }}
       {% if asset.model %} · {{ asset.model }}{% endif %}
       {% if asset.manufacturer %} · {{ asset.manufacturer }}{% endif %}
     </span>
@@ -52,7 +52,7 @@
           {% endif %}
           <tr>
             <td class="text-muted fw-semibold">{{ t.field_type }}</td>
-            <td>{{ asset.asset_type.name if asset.asset_type else '—' }}</td>
+            <td>{{ asset.safe_asset_type.name if asset.safe_asset_type else '—' }}</td>
           </tr>
           <tr>
             <td class="text-muted fw-semibold">{{ t.field_feature }}</td>
@@ -64,7 +64,7 @@
           </tr>
           <tr>
             <td class="text-muted fw-semibold">{{ t.field_registered }}</td>
-            <td>{{ asset.created_at.strftime('%d %b %Y') }}</td>
+            <td>{{ asset.created_at.strftime('%d/%m/%Y') }}</td>
           </tr>
           {% if asset.price_usd %}
           <tr><td colspan="2"><hr class="my-1"></td></tr>
@@ -141,7 +141,7 @@
       <i class="bi bi-bookmark-check me-1"></i>{{ t.col_commitments }}
     </h6>
     {% if commit.total %}
-    <span class="badge rounded-pill" style="background:#e0e7ff;color:#3730a3;">{{ commit.total }}</span>
+    <span class="commit-pill {{ 'over' if asset.quantity is not none and commit.total > asset.quantity }}"><b>{{ commit.total }}</b>{% if asset.quantity is not none %}<span class="of">{{ t.commit_of.format(n=asset.quantity) }}</span>{% endif %}</span>
     <span class="small text-muted">{{ t.commit_summary.format(total=commit.total, a=commit.alloc_qty, e=commit.est_qty) }}</span>
     {% endif %}
   </div>
@@ -295,7 +295,7 @@
             <td class="fw-semibold">{{ p.name }}</td>
             <td class="text-center font-monospace text-success fw-semibold">{{ item.received_qty or item.quantity }}</td>
             <td class="text-center text-muted">
-              {{ p.received_at.strftime('%d %b %Y') if p.received_at else '—' }}
+              {{ p.received_at.strftime('%d/%m/%Y') if p.received_at else '—' }}
             </td>
             <td class="text-end">
               <a href="{{ url_for('purchases.detail', id=p.id) }}" class="btn btn-sm btn-outline-secondary py-0 px-2">

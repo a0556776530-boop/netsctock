@@ -23,14 +23,18 @@ db = me
 
 
 def _avatar_color(name):
-    _pal = ['#3b82f6','#8b5cf6','#10b981','#f59e0b','#ef4444','#06b6d4','#ec4899','#f97316']
+    _pal = ['#0B6E88','#4A5B8C','#2B7A55','#8A5A14','#A9552A','#16536A','#8C2F5E','#55687A']
     if not name:
         return _pal[0]
-    return _pal[hash(name) % len(_pal)]
+    return _pal[sum(map(ord, name)) % len(_pal)]   # the same colour in every server process
 
 
 def create_app(config_class=Config):
+    class _Request(Flask.request_class):
+        max_form_memory_size = 20 * 1024 * 1024   # item photos are sent inside the form
+
     app = Flask(__name__)
+    app.request_class = _Request
     app.config.from_object(config_class)
 
     # Connect MongoEngine to Atlas
@@ -192,15 +196,26 @@ def create_app(config_class=Config):
         )
         return response
 
+    def _error_page(code):
+        """A readable page for a person; anything that is not a page load gets a plain answer."""
+        from flask import render_template, g
+        if 'text/html' not in (request.headers.get('Accept') or '') or request.path.startswith('/api/'):
+            return '', code
+        if not hasattr(g, 'lang'):
+            g.lang, g.dir_html = 'he', 'rtl'
+        return render_template('error.html', code=code), code
+
+    @app.errorhandler(404)
+    def handle_404(e):
+        return _error_page(404)
+
+    @app.errorhandler(403)
+    def handle_403(e):
+        return _error_page(403)
+
     @app.errorhandler(429)
     def handle_429(e):
-        from flask import render_template_string
-        return render_template_string(
-            '<html><body style="font-family:sans-serif;padding:40px;direction:ltr;text-align:center">'
-            '<h2 style="color:#dc2626">Too Many Attempts</h2>'
-            '<p>Too many login attempts. Please wait a minute and try again.</p>'
-            '<a href="/auth/login">Back to Login</a></body></html>'
-        ), 429
+        return _error_page(429)
 
     @app.errorhandler(500)
     def handle_500(e):

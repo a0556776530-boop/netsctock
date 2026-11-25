@@ -225,6 +225,12 @@ def edit_user(id):
                     logout_user()
                     flash(t.get('flash_password_changed', 'Password changed successfully. Please log in again.'), 'success')
                     return redirect(url_for('auth.login'), 303)
+            if request.method == 'GET':
+                localize_form(form, t, submit_key='form_save')
+                return render_template('admin/edit_user.html', form=form, user=user, editing_self=True)
+            for msgs in form.errors.values():   # a photo alone is saved without a password
+                if form.new_password.data or form.current_password.data:
+                    flash(' '.join(str(m) for m in msgs), 'danger')
             return redirect(url_for('admin.edit_user', id=str(user.id)), 303)
         # Editing another user (non-super) — name + role only, no password
         form = EditUserForm()

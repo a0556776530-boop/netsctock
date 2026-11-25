@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}" dir="{{ dir_html }}">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NetStock</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}?v={{ site_credit.version }}">
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; text-align: center; padding: 24px; }
+    h1 { font-size: 1.9rem; margin: 18px 0 8px; } p { color: var(--mut); margin: 0 0 26px; }
+    a { display: inline-block; background: var(--act); color: #fff; padding: 11px 22px; border-radius: 8px; text-decoration: none; font-weight: 600; } a:hover { background: var(--act-d); }
+  </style>
+</head>
+<body><main>
+  <img src="{{ url_for('static', filename='img/logo-mark.png') }}" width="96" alt="NetStock">
+  {% set he = lang == 'he' %}
+  {% if code == 404 %}<h1>{{ 'הדף לא נמצא' if he else 'Page not found' }}</h1><p>{{ 'ייתכן שהרשומה נמחקה או שהכתובת שגויה.' if he else 'The record may have been deleted, or the address is wrong.' }}</p>
+  {% elif code == 403 %}<h1>{{ 'אין הרשאה לדף הזה' if he else 'No access to this page' }}</h1><p>{{ 'התפקיד שלך לא כולל את הדף הזה. מנהל המערכת יכול לשנות הרשאות.' if he else 'Your role does not include this page. An administrator can change that.' }}</p>
+  {% else %}<h1>{{ 'יותר מדי ניסיונות' if he else 'Too many attempts' }}</h1><p>{{ 'יש להמתין דקה ולנסות שוב.' if he else 'Wait a minute and try again.' }}</p>{% endif %}
+  <a href="{{ url_for('main.dashboard') if code != 429 else url_for('auth.login') }}">{{ ('חזרה למערכת' if code != 429 else 'חזרה לכניסה') if he else ('Back to the system' if code != 429 else 'Back to sign in') }}</a>
+</main></body></html>

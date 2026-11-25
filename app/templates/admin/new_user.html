@@ -53,7 +53,7 @@
               <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-lock"></i></span>
               {{ form.password(class="form-control border-start-0 border-end-0" + (" is-invalid" if form.password.errors else ""),
                                id="pwField", autocomplete="new-password", style="border-radius:0;") }}
-              <button type="button" class="input-group-text bg-light border-start-0" id="pwToggle" tabindex="-1" style="cursor:pointer;">
+              <button type="button" class="input-group-text bg-light border-start-0" id="pwToggle" aria-label="{{ 'הצג סיסמה' if lang == 'he' else 'Show password' }}" tabindex="-1" style="cursor:pointer;">
                 <i class="bi bi-eye text-muted" id="pwIcon"></i>
               </button>
             </div>
@@ -85,7 +85,7 @@ if (pwBtn && pwFld) {
   });
 }
 var _roles = {
-  admin:      { cls: 'role-admin',  icon: 'bi-crown-fill' },
+  admin:      { cls: 'role-admin',  icon: 'bi-star-fill' },
   technician: { cls: 'role-tech',   icon: 'bi-cpu-fill'   },
   viewer:     { cls: 'role-viewer', icon: 'bi-eye-fill'   },
 };

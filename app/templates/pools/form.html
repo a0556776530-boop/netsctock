@@ -70,12 +70,12 @@
 
   function fmt(num) {
     var sign = num < 0 ? '-' : '';
-    return sign + Math.abs(num).toLocaleString('en-US');
+    return sign + Math.abs(num).toLocaleString('en-US', { maximumFractionDigits: 2 });
   }
 
   if (hidden.value) {
     var num = parseFloat(hidden.value);
-    if (!isNaN(num)) display.value = fmt(parseInt(num));
+    if (!isNaN(num)) display.value = fmt(num);
   }
 
   display.addEventListener('input', function () {
@@ -85,9 +85,11 @@
     // Allow typing a leading minus sign
     if (raw === '-') { hidden.value = ''; return; }
     if (raw === '' || isNaN(raw)) { hidden.value = ''; return; }
-    var num      = parseInt(raw);
+    raw = raw.replace(/^(-?\d*\.\d{2}).*$/, '$1');   // agorot: two digits
+    var num = parseFloat(raw);
     hidden.value = num;
-    this.value   = fmt(num);
+    var dot = raw.indexOf('.');
+    this.value = dot < 0 ? fmt(num) : (raw.charAt(0) === '-' ? '-' : '') + Math.abs(parseInt(raw, 10) || 0).toLocaleString('en-US') + raw.slice(dot);
     var diff     = this.value.length - oldLen;
     this.setSelectionRange(cursor + diff, cursor + diff);
   });

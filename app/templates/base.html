@@ -5,19 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}NetStock{% endblock %} — {{ t.app_subtitle }}</title>
   {% if lang == 'he' %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.rtl.min.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.rtl.min.css') }}?v={{ site_credit.version }}" />
   {% else %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}?v={{ site_credit.version }}" />
   {% endif %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons.min.css') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons.min.css') }}?v={{ site_credit.version }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v={{ site_credit.version }}" />
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="NetStock">
-  <meta name="theme-color" content="#1e293b">
+  <meta name="theme-color" content="#0C1D2D">
   {% block extra_head %}{% endblock %}
   <style>
     /* "hide prices" eye: every price is wrapped in .money */
@@ -35,21 +35,18 @@
     window.APP_ME_ID = {{ current_user.id | string | tojson }};
   </script>
   {% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}?v={{ site_credit.version }}" />
 </head>
 <body>
 
 <div class="d-flex">
   <!-- Sidebar -->
   <nav id="sidebar" class="bg-dark text-white d-flex flex-column p-3">
-    <div class="navbar-brand d-block text-center mb-2">
-      <img src="{{ url_for('static', filename='img/logo.png') }}" alt="NetStock"
-           width="180" height="60"
-           style="width:180px; height:auto; max-width:100%; object-fit:contain; display:block; margin:0 auto;"
-           loading="eager" fetchpriority="high">
-      <div style="color:#00d4ff; font-size:.68rem; letter-spacing:.12em; font-weight:500; margin-top:3px; text-align:center;">
-        Track. Optimize. Scale.
-      </div>
-    </div>
+    <button type="button" id="sidebarClose" aria-label="{{ 'סגירת התפריט' if lang == 'he' else 'Close menu' }}"><i class="bi bi-x-lg"></i></button>
+    <a class="side-brand" href="{{ url_for('main.dashboard') }}">
+      <img src="{{ url_for('static', filename='img/logo-mark.png') }}" alt="" width="42" height="36">
+      <b><i>Net</i>Stock</b>
+    </a>
 
     <ul class="nav nav-pills flex-column gap-1 flex-grow-1">
       {% if current_user.is_reception %}
@@ -75,13 +72,14 @@
         </a>
       </li>
       {% else %}
-      {# ── Regular nav ── #}
+      {# ── Regular nav, grouped ── #}
       <li class="nav-item">
         <a href="{{ url_for('main.dashboard') }}"
            class="nav-link text-white {% if request.endpoint == 'main.dashboard' %}active{% endif %}">
           <i class="bi bi-speedometer2 me-2"></i>{{ t.nav_dashboard }}
         </a>
       </li>
+      <li class="nav-sec">{{ 'ציוד' if lang == 'he' else 'Equipment' }}</li>
       <li class="nav-item">
         <a href="{{ url_for('assets.list_assets') }}"
            class="nav-link text-white {% if request.blueprint == 'assets' and request.endpoint != 'assets.list_categories' and 'category' not in request.endpoint %}active{% endif %}">
@@ -89,26 +87,35 @@
         </a>
       </li>
       <li class="nav-item">
-        <a href="{{ url_for('tasks.list_tasks') }}" class="nav-link text-white {% if request.blueprint == 'tasks' %}active{% endif %}">
-          <i class="bi bi-check2-square me-2"></i>{{ t.nav_tasks }}
+        <a href="{{ url_for('estimates.list_estimates') }}"
+           class="nav-link text-white {% if request.blueprint == 'estimates' and request.endpoint not in ('estimates.history','estimates.list_budget_estimates') %}active{% endif %}">
+          <i class="bi bi-clipboard2-data me-2"></i>{{ t.nav_estimates }}
         </a>
       </li>
+      {% if current_user.is_super_admin %}
+      <li class="nav-item">
+        <a href="{{ url_for('estimates.list_budget_estimates') }}"
+           class="nav-link text-white {% if request.endpoint == 'estimates.list_budget_estimates' %}active{% endif %}">
+          <i class="bi bi-calculator me-2"></i>{{ t.nav_budget_estimates }}
+        </a>
+      </li>
+      {% endif %}
+      <li class="nav-item">
+        <a href="{{ url_for('estimates.history') }}"
+           class="nav-link text-white {% if request.endpoint == 'estimates.history' %}active{% endif %}"
+           style="font-size:.9em; opacity:.85;">
+          <i class="bi bi-clock-history me-2"></i>{{ 'היסטוריה' if lang == 'he' else 'History' }}
+        </a>
+      </li>
+      <li class="nav-sec">{{ 'כסף ורכש' if lang == 'he' else 'Budget and purchasing' }}</li>
       <li class="nav-item">
         <a href="{{ url_for('purchases.list_purchases') }}"
            class="nav-link text-white {% if request.blueprint == 'purchases' and request.endpoint not in ('purchases.reception','purchases.reception_detail') %}active{% endif %}">
           <i class="bi bi-bag me-2"></i>{{ t.nav_purchases }}
         </a>
       </li>
-      {% if current_user.is_admin %}
-      <li class="nav-item ps-2">
-        <a href="{{ url_for('purchases.reception') }}"
-           class="nav-link text-white {% if request.endpoint in ('purchases.reception','purchases.reception_detail') %}active{% endif %}" style="font-size:.92em;">
-          <i class="bi bi-inbox me-2"></i>{{ t.reception_title }}
-        </a>
-      </li>
-      {% endif %}
       {% if not current_user.is_warehouse %}
-      <li class="nav-item ps-2">
+      <li class="nav-item">
         <a href="{{ url_for('deliverables.list_deliverables') }}"
            class="nav-link text-white {% if request.blueprint == 'deliverables' %}active{% endif %}" style="font-size:.92em;">
           <i class="bi bi-person-workspace me-2"></i>{{ t.get('nav_deliverables', 'Deliverables') }}
@@ -121,39 +128,13 @@
           <i class="bi bi-wallet2 me-2"></i>{{ t.pools_title }}
         </a>
       </li>
+      <li class="nav-sec">{{ 'צוות' if lang == 'he' else 'Team' }}</li>
       <li class="nav-item">
-        <a href="{{ url_for('estimates.list_estimates') }}"
-           class="nav-link text-white {% if request.blueprint == 'estimates' and request.endpoint not in ('estimates.history','estimates.list_budget_estimates') %}active{% endif %}">
-          <i class="bi bi-clipboard2-data me-2"></i>{{ t.nav_estimates }}
-          {% if current_user.is_super_admin %}
-          <i class="bi bi-chevron-down ms-auto" id="estimatesChevron"
-             data-bs-toggle="collapse" data-bs-target="#estimatesSubmenu"
-             onclick="event.preventDefault(); event.stopPropagation();"
-             style="font-size:.75rem; transition:transform .2s; cursor:pointer; float:{{ 'left' if dir_html == 'rtl' else 'right' }};
-                    {% if request.blueprint == 'estimates' %}transform:rotate(180deg);{% endif %}"></i>
-          {% endif %}
-        </a>
-        {% if current_user.is_super_admin %}
-        <div class="collapse {% if request.blueprint == 'estimates' %}show{% endif %}" id="estimatesSubmenu">
-          <a href="{{ url_for('estimates.list_budget_estimates') }}"
-             class="nav-link text-white ps-4">
-            <i class="bi bi-calculator me-2"></i>{{ t.nav_budget_estimates }}
-          </a>
-        </div>
-        {% endif %}
-      </li>
-      <li class="nav-item ps-2">
-        <a href="{{ url_for('estimates.history') }}"
-           class="nav-link text-white"
-           style="font-size:.9em; opacity:.85;">
-          <i class="bi bi-clock-history me-2"></i>{{ t.nav_estimates_history }}
+        <a href="{{ url_for('tasks.list_tasks') }}" class="nav-link text-white {% if request.blueprint == 'tasks' %}active{% endif %}">
+          <i class="bi bi-check2-square me-2"></i>{{ t.nav_tasks }}
         </a>
       </li>
-      {% endif %}
       {% if current_user.is_admin %}
-      <li class="nav-item mt-2">
-        <span class="nav-link text-secondary small text-uppercase px-2">{{ t.nav_admin_label }}</span>
-      </li>
       <li class="nav-item">
         <a href="{{ url_for('admin.users') }}"
            class="nav-link text-white {% if request.endpoint in ('admin.users','admin.new_user','admin.edit_user') %}active{% endif %}">
@@ -161,17 +142,18 @@
         </a>
       </li>
       {% endif %}
+      {% endif %}
     </ul>
 
     <div class="mt-auto border-top border-secondary pt-3">
-      <div class="d-flex align-items-center gap-2 mb-2">
+      <div class="d-flex align-items-center gap-2 mb-2 side-me">
         {% if current_user.profile_photo %}
         <img src="{{ current_user.profile_photo }}" alt="{{ current_user.name }}"
              style="width:38px;height:38px;border-radius:50%;object-fit:cover;flex-shrink:0;">
         {% elif current_user.role == 'super_admin' %}
         <div class="role-avatar role-super"><i class="bi bi-shield-fill-check"></i></div>
         {% elif current_user.role == 'admin' %}
-        <div class="role-avatar role-admin"><i class="bi bi-crown-fill"></i></div>
+        <div class="role-avatar role-admin"><i class="bi bi-star-fill"></i></div>
         {% elif current_user.role == 'technician' %}
         <div class="role-avatar role-viewer"><i class="bi bi-eye-fill"></i></div>
         {% elif current_user.role == 'warehouse' %}
@@ -183,7 +165,7 @@
         {% endif %}
         <div>
           <div class="text-white fw-semibold" style="font-size:.88rem;">{{ current_user.name }}</div>
-          <div style="font-size:.75rem; color:rgba(255,255,255,.45);">
+          <div style="font-size:.75rem; color:#9DB3C3;">
             {% if current_user.role == 'super_admin' %}{{ t.role_super_admin or 'Super Admin' }}
             {% elif current_user.role == 'admin' %}{{ t.role_admin }}
             {% elif current_user.role == 'technician' %}{{ t.role_viewer }}
@@ -252,7 +234,7 @@
     <!-- Top bar -->
     <header class="bg-white border-bottom px-4 py-2 d-flex align-items-center justify-content-between sticky-top">
       <div class="d-flex align-items-center gap-2">
-        <button class="btn btn-sm btn-outline-secondary d-lg-none" id="sidebarToggle">
+        <button type="button" class="btn btn-sm btn-outline-secondary d-lg-none" id="sidebarToggle" aria-controls="sidebar" aria-expanded="false" aria-label="{{ 'תפריט' if lang == 'he' else 'Menu' }}">
           <i class="bi bi-list"></i>
         </button>
         {% if request.endpoint != 'main.dashboard' %}
@@ -260,12 +242,12 @@
                 onclick="history.back()"
                 class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1">
           <i class="bi bi-arrow-{% if dir_html == 'rtl' %}right{% else %}left{% endif %}"></i>
-          <span class="d-none d-sm-inline">{{ t.btn_back_label }}</span>
+          <span class="visually-hidden">{{ t.btn_back_label }}</span>
         </button>
         {% endif %}
+        <h1 class="page-h ms-1">{% block page_title %}{% endblock %}</h1>
       </div>
-      <h6 class="mb-0 text-muted fw-normal">{% block page_title %}{% endblock %}</h6>
-      <div class="d-flex align-items-center gap-2">
+      <div class="d-flex align-items-center gap-2 flex-shrink-0">
         <button type="button" id="pricesToggle" aria-pressed="false"
                 class="btn btn-sm btn-outline-secondary align-items-center gap-1"
                 data-hide="{{ t.prices_hide }}" data-show="{{ t.prices_show }}"
@@ -278,8 +260,8 @@
            title="{{ 'Switch to Hebrew' if lang == 'en' else 'Switch to English' }}">
           {{ t.lang_toggle_label }}
         </a>
-        <span class="small text-muted">
-          <i class="bi bi-calendar3"></i> {{ now.strftime('%d %b %Y') }}
+        <span class="small text-muted hdr-date">
+          <i class="bi bi-calendar3"></i> {{ now.strftime('%d/%m/%Y') }}
         </span>
 
       </div>
@@ -326,8 +308,8 @@
   </div>
 </div>
 
-<script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}" defer></script>
-<script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+<script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}?v={{ site_credit.version }}" defer></script>
+<script src="{{ url_for('static', filename='js/app.js') }}?v={{ site_credit.version }}" defer></script>
 <script>
 /* Eye button: hide / show every price (.money) on the page. The choice is kept in this browser. */
 (function () {
@@ -555,6 +537,8 @@ if ('serviceWorker' in navigator) {
   }
 
   document.addEventListener('keydown', function (e) {
+    var el = e.target;   // while typing, Ctrl+A / Ctrl+B belong to the text
+    if (e.key !== 'Escape' && (e.defaultPrevented || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))))) return;
     if (e.ctrlKey && e.key === 'b') { e.preventDefault(); if (beitar.style.display==='flex'){hideAll();}else{hideAll();lazyLoad(beitar);beitar.style.display='flex';} }
     if (e.ctrlKey && e.key === 'a') { e.preventDefault(); if (messi.style.display==='flex'){hideAll();}else{hideAll();lazyLoad(messi);messi.style.display='flex';} }
     if (e.ctrlKey && e.shiftKey && e.key === 'C') { e.preventDefault(); if (dubi.style.display==='flex'){hideAll();}else{hideAll();lazyLoad(dubi);dubi.style.display='flex';} }

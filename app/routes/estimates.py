@@ -190,6 +190,8 @@ def history():
 @login_required
 def check_allocation():
     num        = request.args.get('num', type=int)
+    if num and not 0 < num < 2 ** 31:
+        return jsonify(exists=False)
     exclude_id = request.args.get('exclude', '')
     if not num:
         return jsonify(exists=False)
@@ -212,6 +214,8 @@ def check_allocation():
             where = t.get('alloc_where_estimate', 'a price estimate')
         else:
             where = t.get('alloc_where_active', 'active allocation')
+        if conflict.record_type == 'estimate' and not current_user.is_super_admin:
+            return jsonify(exists=True, task_name='', where=where, url='')
         return jsonify(exists=True, task_name=conflict.task_name, where=where,
                        url=url_for('estimates.detail', id=str(conflict.id)))
     return jsonify(exists=False)
@@ -247,8 +251,8 @@ def new_estimate():
                                prefill=form_data)
 
     if request.method == 'POST':
-        task_name    = (request.form.get('task_name') or '').strip()
-        project_name = (request.form.get('project_name') or '').strip()
+        task_name    = (request.form.get('task_name') or '').strip()[:200]
+        project_name = (request.form.get('project_name') or '').strip()[:200]
         wh_notes     = (request.form.get('warehouse_notes') or '').strip()[:1000]
         items_raw    = request.form.get('items_json', '[]')
         alloc_raw    = (request.form.get('allocation_number') or '').strip()
@@ -272,12 +276,12 @@ def new_estimate():
             'alloc_num':    alloc_raw,
             'record_type':  record_type,
             'pool_id':      pool_id,
-            'next_num':     int(alloc_raw) if alloc_raw.isdigit() and int(alloc_raw) > 0 else _next_allocation_number(),
+            'next_num':     int(alloc_raw[:10]) if alloc_raw.isdecimal() and 0 < int(alloc_raw[:10]) < 2 ** 31 else _next_allocation_number(),
             'suggested':    suggested_num,
         }
 
         if not task_name:
-            return _rerender('Task name is required.', _form_data)
+            return _rerender('חובה למלא שם מבקש.' if getattr(g, 'lang', 'he') == 'he' else 'Requester name is required.', _form_data)
 
         try:
             items_data = json.loads(items_raw)
@@ -289,8 +293,7 @@ def new_estimate():
         conflict = Estimate.objects(allocation_number=next_num).first()
         if conflict:
             return _rerender(
-                f'Allocation number {next_num} is already in use '
-                f'(assigned to "{conflict.task_name}"). Please choose a different number.',
+                (f'מספר {next_num} כבר תפוס. יש לבחור מספר אחר.' if getattr(g, 'lang', 'he') == 'he' else f'Number {next_num} is already in use. Please choose a different number.'),
                 _form_data,
             )
 
@@ -330,7 +333,7 @@ def new_estimate():
             estimate.items.append(EstimateItem(asset=asset, quantity=qty, unit_price_usd=unit_usd))
 
         if not estimate.items:
-            return _rerender('לא ניתן לשמור הצעה ללא פריטים. הוסף לפחות פריט אחד.', _form_data)
+            return _rerender('לא ניתן לשמור בלי פריטים. הוסף לפחות פריט אחד.', _form_data)
 
         estimate.total_nis = round(total_nis, 2)
         estimate.total_usd = round(sum((item.unit_price_usd or 0) * item.quantity for item in estimate.items), 2)
@@ -353,16 +356,8 @@ def new_estimate():
         )
 
         if selected_pool:
-            amount = round(total_nis, 2) if selected_pool.currency == 'ILS' else round(total_nis / float(usd_rate), 2)
-            selected_pool.transactions.append(PoolTransaction(
-                estimate=estimate,
-                amount_drawn=amount,
-                currency=selected_pool.currency,
-                exchange_rate=float(usd_rate),
-                created_by=current_user._get_current_object(),
-            ))
-            selected_pool.consumed_amount = round((selected_pool.consumed_amount or 0.0) + amount, 2)
-            selected_pool.save()
+            from app.utils.price_sync import link_pool
+            link_pool(estimate, selected_pool, current_user._get_current_object())
 
         # Advance counter ONLY when user accepted the auto-suggestion.
         # Manual overrides (higher or lower) are saved as-is but never
@@ -373,7 +368,7 @@ def new_estimate():
 
         audit('allocations', 'create', _est_label(estimate),
               f"{'estimate' if record_type == 'estimate' else 'allocation'}; {len(estimate.items)} lines; total ${estimate.total_usd or 0:,.2f}")
-        flash(f'Estimate "{task_name}" saved successfully.', 'success')
+        flash(f'"{task_name}" נשמר.' if getattr(g, 'lang', 'he') == 'he' else f'"{task_name}" saved.', 'success')
         if record_type == 'estimate':
             return redirect(url_for('estimates.list_budget_estimates'))
         return redirect(url_for('estimates.list_estimates'))
@@ -459,12 +454,19 @@ def _pool_charged(estimate):
         return False
 
 
+def _guard_estimate(estimate):
+    """Price estimates belong to the super admin only - also by a direct link or a direct request."""
+    if estimate.record_type == 'estimate' and not current_user.is_super_admin:
+        abort(403)
+
+
 @estimates_bp.route('/<id>/withdraw', methods=['POST'])
 @login_required
 def withdraw(id):
     if not current_user.can_edit:
         abort(403)
     estimate = get_or_404(Estimate, id)
+    _guard_estimate(estimate)
     if estimate.status != 'pending':
         flash('לא ניתן לבצע פעולה זו — ההקצאה אינה במצב פעיל.', 'warning')
         return redirect(url_for('estimates.detail', id=str(estimate.id)))
@@ -475,7 +477,7 @@ def withdraw(id):
     estimate.save()
     _invalidate_list_cache()
     audit('allocations', 'withdrawn', _est_label(estimate), '')
-    flash(f'Assignment {estimate.allocation_number} marked as ongoing and moved to History.', 'success')
+    flash(f'{estimate.allocation_number} סומן כנמשך ועבר להיסטוריה.' if getattr(g, 'lang', 'he') == 'he' else f'{estimate.allocation_number} marked as withdrawn and moved to History.', 'success')
     return redirect(url_for('estimates.detail', id=str(estimate.id)))
 
 
@@ -485,6 +487,7 @@ def restore(id):
     if not current_user.can_edit:
         abort(403)
     estimate = get_or_404(Estimate, id)
+    _guard_estimate(estimate)
     if estimate.status != 'withdrawn' and estimate.warehouse_status != 'completed':
         flash('לא ניתן לשחזר הקצאה שאינה בארכיון.', 'warning')
         return redirect(url_for('estimates.detail', id=str(estimate.id)))
@@ -504,7 +507,7 @@ def restore(id):
     estimate.save()
     _invalidate_list_cache()
     audit('allocations', 'restore', _est_label(estimate), '; '.join(was))
-    flash(f'Assignment {estimate.allocation_number} restored to Pending.', 'success')
+    flash(f'{estimate.allocation_number} הוחזר לפעילות.' if getattr(g, 'lang', 'he') == 'he' else f'{estimate.allocation_number} is active again.', 'success')
     return redirect(url_for('estimates.detail', id=str(estimate.id)))
 
 
@@ -514,18 +517,21 @@ def edit(id):
     if not current_user.can_edit:
         abort(403)
     estimate   = get_or_404(Estimate, id)
+    _guard_estimate(estimate)
     usd_rate   = float(estimate.usd_rate)
     vat_factor = estimate.vat          # the VAT the allocation was made with, not today's
 
     if request.method == 'POST':
         _before = _est_snap(estimate)
-        task_name    = (request.form.get('task_name') or '').strip()
-        project_name = (request.form.get('project_name') or '').strip()
+        _seen = {'total_nis': estimate.total_nis, 'usd_rate': estimate.usd_rate, 'status': estimate.status,
+                 'price_synced_at': estimate.price_synced_at}
+        task_name    = (request.form.get('task_name') or '').strip()[:200]
+        project_name = (request.form.get('project_name') or '').strip()[:200]
         items_raw    = request.form.get('items_json', '[]')
         pool_id      = (request.form.get('pool_id') or '').strip()
 
         if not task_name:
-            flash('Requester name is required.', 'danger')
+            flash('חובה למלא שם מבקש.' if getattr(g, 'lang', 'he') == 'he' else 'Requester name is required.', 'danger')
             return redirect(url_for('estimates.edit', id=str(estimate.id)))
 
         try:
@@ -534,13 +540,12 @@ def edit(id):
             items_data = []
 
         alloc_raw = (request.form.get('allocation_number') or '').strip()
-        if alloc_raw.isdigit() and int(alloc_raw) > 0:
-            new_alloc = int(alloc_raw)
+        if alloc_raw.isdecimal() and 0 < int(alloc_raw[:10]) < 2 ** 31:
+            new_alloc = int(alloc_raw[:10])
             for e in Estimate.objects(allocation_number=new_alloc):
                 if str(e.id) != str(estimate.id):
                     flash(
-                        f'Allocation number {new_alloc} is already in use '
-                        f'(assigned to "{e.task_name}"). Please choose a different number.',
+                        (f'מספר {new_alloc} כבר תפוס. יש לבחור מספר אחר.' if getattr(g, 'lang', 'he') == 'he' else f'Number {new_alloc} is already in use. Please choose a different number.'),
                         'danger',
                     )
                     return redirect(url_for('estimates.edit', id=str(estimate.id)))
@@ -580,7 +585,7 @@ def edit(id):
             estimate.items.append(EstimateItem(asset=asset, quantity=qty, unit_price_usd=unit_usd))
 
         if not estimate.items:
-            flash('לא ניתן לשמור הצעה ללא פריטים. הוסף לפחות פריט אחד.', 'danger')
+            flash('לא ניתן לשמור בלי פריטים. הוסף לפחות פריט אחד.', 'danger')
             return redirect(url_for('estimates.edit', id=str(estimate.id)))
 
         try:
@@ -597,15 +602,15 @@ def edit(id):
         estimate.vat_factor = vat_factor
         estimate.total_nis = round(total_nis, 2)
         estimate.total_usd = round(sum((item.unit_price_usd or 0) * item.quantity for item in estimate.items), 2)
+        from mongoengine.errors import SaveConditionError
         try:
-            estimate.save()
+            estimate.save(save_condition=_seen)
+        except SaveConditionError:
+            flash(getattr(g, 't', {}).get('est_changed_meanwhile', 'The record was changed by someone else meanwhile. Nothing was saved - check it and try again.'), 'danger')
+            return redirect(url_for('estimates.edit', id=str(estimate.id)))
         except NotUniqueError:
-            estimate.allocation_number = _next_allocation_number()
-            try:
-                estimate.save()
-            except NotUniqueError:
-                flash('מספר הקצאה נתפס במקביל. נסה שוב.', 'danger')
-                return redirect(url_for('estimates.edit', id=str(estimate.id)))
+            flash('מספר הקצאה נתפס במקביל. נסה שוב.', 'danger')
+            return redirect(url_for('estimates.edit', id=str(estimate.id)))
         from app.utils.price_sync import sync_pools, unlink_pools, link_pool
         if pool_moved:
             unlink_pools(estimate.id, keep_pool_id=getattr(estimate.pool, 'id', None))
@@ -616,7 +621,7 @@ def edit(id):
         _ch = diff(_before, _est_snap(estimate))
         if _ch:
             audit('allocations', 'update', _est_label(estimate), _ch)
-        flash('Estimate updated successfully.', 'success')
+        flash('השינויים נשמרו.' if getattr(g, 'lang', 'he') == 'he' else 'Changes saved.', 'success')
         return redirect(url_for('estimates.detail', id=str(estimate.id)))
 
     assets_list = _priced_assets_for_form()
@@ -643,9 +648,13 @@ def edit(id):
             listed.add(str(a.id))
 
     selected_list = [{
-        'asset_id': str(item.asset.id) if item.asset else None,
+        'asset_id': str(item.safe_asset.id) if item.safe_asset and getattr(item.safe_asset, 'serial_number', None) else None,
         'quantity': item.quantity,
     } for item in estimate.items]
+    try:
+        current_pool_id = str(estimate.pool.id) if estimate.pool and getattr(estimate.pool, 'name', None) else ''
+    except Exception:
+        current_pool_id = ''
 
     stored_factor = float(estimate.maintenance_factor or AppSetting.get('maintenance_factor') or 1.7)
     active_pools  = list(Pool.objects(Q(is_active=True) | Q(is_active__exists=False)).order_by('name').only('id', 'name', 'emf_number', 'currency', 'total_amount', 'consumed_amount'))
@@ -654,7 +663,7 @@ def edit(id):
                            selected_list=selected_list, usd_rate=usd_rate,
                            maint_factor=stored_factor,
                            vat_factor=vat_factor,
-                           active_pools=active_pools)
+                           active_pools=active_pools, current_pool_id=current_pool_id)
 
 
 @estimates_bp.route('/<id>/export.csv')
@@ -697,7 +706,7 @@ def export_csv(id):
     w.writerow(['', '', '', '', '', 'TOTAL (ILS)', estimate.formatted_total.replace(' ₪', '')])
     from werkzeug.utils import secure_filename
     # secure_filename strips non-ASCII (e.g. Hebrew) → apply fallback AFTER the call
-    safe_name = secure_filename(estimate.task_name.replace(' ', '_')) or 'estimate'
+    safe_name = secure_filename((estimate.task_name or '').replace(' ', '_')) or 'estimate'
     filename  = f"estimate_{safe_name}_{estimate.created_date or 'unknown'}.csv"
     return Response(buf.getvalue(), mimetype='text/csv',
                     headers={'Content-Disposition': f'attachment; filename="{filename}"'})
@@ -743,7 +752,7 @@ def convert_to_allocation(id):
     estimate.save()
     _invalidate_list_cache()
     audit('allocations', 'convert', _est_label(estimate), 'estimate → allocation')
-    flash(f'Estimate "{estimate.task_name}" transferred to allocations list.', 'success')
+    flash(f'"{estimate.task_name}" עבר להקצאות.' if getattr(g, 'lang', 'he') == 'he' else f'"{estimate.task_name}" moved to allocations.', 'success')
     return redirect(url_for('estimates.list_estimates'))
 
 
@@ -905,6 +914,7 @@ def delete(id):
     if not current_user.is_admin:
         abort(403)
     estimate = get_or_404(Estimate, id)
+    _guard_estimate(estimate)
     name = estimate.task_name
     from app.utils.price_sync import unlink_pools
     refunded = unlink_pools(estimate.id)
@@ -912,5 +922,5 @@ def delete(id):
     audit('allocations', 'delete', _est_label(estimate), f'total ${estimate.total_usd or 0:,.2f}{extra}')
     estimate.delete()
     _invalidate_list_cache()
-    flash(f'Estimate "{name}" deleted.', 'info')
+    flash(f'"{name}" נמחק.' if getattr(g, 'lang', 'he') == 'he' else f'"{name}" deleted.', 'info')
     return redirect(url_for('estimates.list_estimates'))

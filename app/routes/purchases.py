@@ -1,10 +1,11 @@
 import os
+import re
+import secrets
 import traceback
 from datetime import datetime
 from flask import (Blueprint, render_template, redirect, url_for, flash,
                    request, abort, g, current_app, jsonify, send_from_directory)
 from flask_login import login_required, current_user
-from werkzeug.utils import secure_filename
 from app import cache
 
 from app.models.purchase import Purchase, PurchaseItem, STATUSES, ACTIVE_STATUSES, MANUAL_STATUSES, CURRENCIES, STATUS_COLORS
@@ -23,6 +24,14 @@ ALLOWED_EXTENSIONS = {'pdf', 'xlsx', 'xls', 'csv', 'doc', 'docx', 'png', 'jpg'}
 def _invalidate_purchases_cache():
     cache.delete('purchases_active')
     cache.delete('purchases_history')
+    # the inventory list and the dashboard show what is on order
+    try:
+        from app.routes.assets import _assets_aggregations
+        from app.routes.main import _dashboard_data
+        for fn in (_assets_aggregations, _dashboard_data):
+            cache.delete_memoized(fn)
+    except Exception:
+        pass
 
 
 def _allowed(filename):
@@ -40,9 +49,10 @@ def _save_bom_file(file):
         return None
     if not _allowed(file.filename):
         return None
-    filename = secure_filename(file.filename)
-    ts = datetime.utcnow().strftime('%Y%m%d%H%M%S_')
-    filename = ts + filename
+    # keep the (Hebrew) name; secure_filename drops every Hebrew letter and two files became one
+    stem, ext = os.path.splitext(os.path.basename(file.filename.replace('\\', '/')))
+    stem = re.sub(r'[^\w\-. ()]+', '_', stem).strip(' .')[:60] or 'file'
+    filename = f"{datetime.utcnow():%Y%m%d%H%M%S}_{secrets.token_hex(3)}_{stem}{ext.lower()}"
     file.save(os.path.join(_bom_dir(), filename))
     return filename
 
@@ -80,7 +90,12 @@ def _parse_items(form, assets_by_id):
             continue
         if q < 1:
             continue
-        items.append(PurchaseItem(asset=asset, quantity=q))
+        # the same item twice on one order is one line with both quantities
+        same = next((i for i in items if i.asset.id == asset.id), None)
+        if same:
+            same.quantity += q
+        else:
+            items.append(PurchaseItem(asset=asset, quantity=q))
     return items
 
 
@@ -117,16 +132,18 @@ def _amount_ok(val):
 
 def _merge_items(new_items, old_items):
     """Keep what was already received (and the unit price) for items that stay on the order."""
-    old = {}
+    old, got = {}, {}
     for it in old_items or []:
         try:
-            old[str(it.asset.id)] = it
+            key = str(it.asset.id)
+            old[key] = it
+            got[key] = got.get(key, 0) + (it.received_qty or 0)
         except Exception:
             pass
     for it in new_items:
         prev = old.get(str(it.asset.id))
         if prev:
-            it.received_qty = prev.received_qty or 0
+            it.received_qty = got[str(it.asset.id)]
             it.unit_price = prev.unit_price or 0
             if it.quantity < it.received_qty:
                 it.quantity = it.received_qty
@@ -193,7 +210,7 @@ RECEPTION_STATUS = 'Order Signed'
 
 
 def _reception_allowed():
-    if current_user.is_warehouse:
+    if not current_user.is_reception:   # this page is for the reception role only
         abort(403)
 
 
@@ -645,19 +662,24 @@ def receive(id):
 
     # POST — process received quantities
     any_received = False
+    posted = {}   # units still to book per item (an old order may list an item on two lines)
     for item in purchase.items:
         a = item.safe_asset
         if not a:
             continue
-        asset_id_str = str(a.id)
-        key = f'received_now_{asset_id_str}'
-        try:
-            now_val = int(request.form.get(key, 0) or 0)
-        except (ValueError, TypeError):
-            now_val = 0
+        key = str(a.id)
+        if key not in posted:
+            posted[key] = 0
+            for v in request.form.getlist(f'received_now_{key}'):
+                try:
+                    posted[key] += max(0, int(v or 0))
+                except (ValueError, TypeError):
+                    pass
+        now_val = posted[key]
         now_val = max(0, min(now_val, item.remaining_qty))
         if now_val > 0:
             item.received_qty = (item.received_qty or 0) + now_val
+            posted[str(a.id)] -= now_val
             any_received = True
 
     # Recalculate status

@@ -1,36 +1,11 @@
 {% extends 'base.html' %}
 {% block title %}{{ t.assets_title }}{% endblock %}
-{% block page_title %}{{ t.assets_title }}{% endblock %}
+{% block page_title %}{{ t.nav_assets }}{% endblock %}
 
 {% block content %}
 
 <!-- ── Markup Factor bar (admin/super_admin only) ─────────────────────── -->
 {% if current_user.can_edit %}
-<div class="card border-0 shadow-sm mb-3">
-  <div class="card-body py-2 px-3">
-    <div class="d-flex align-items-center gap-3 flex-wrap">
-      <span class="small fw-semibold text-muted text-uppercase" style="letter-spacing:.07em;">
-        <i class="bi bi-percent me-1"></i>{{ t.markup_factor }}
-      </span>
-      <div class="d-flex align-items-center gap-2">
-        <span class="small text-muted">×</span>
-        <input type="number" id="factorInput"
-               class="form-control form-control-sm text-center fw-semibold font-monospace"
-               style="width:90px;"
-               step="0.01" min="0.01" autocomplete="off" placeholder="1.70">
-        <button type="button"
-                id="formulaInfoBtn"
-                class="btn btn-link btn-sm p-0 text-muted border-0 lh-1"
-                style="font-size:1rem;"
-                tabindex="-1">
-          <i class="bi bi-info-circle"></i>
-        </button>
-      </div>
-      <span class="x-small fst-italic text-muted" id="factorSaveStatus"></span>
-    </div>
-  </div>
-</div>
-
 <!-- Formula popover (hidden, shown on click) -->
 <div id="formulaPopover" class="d-none"
      style="position:absolute; z-index:1080; min-width:260px;">
@@ -104,8 +79,32 @@
           <span id="assetCount">{{ assets | length }}</span> {{ t.assets_count_suffix }}
         </span>
       </div>
-      <div class="d-flex gap-2">
+      <div class="d-flex gap-2 align-items-center flex-wrap">
         {% if current_user.can_edit %}
+<div class="inv-factor">
+      <span class="text-muted" style="letter-spacing:.07em;">
+        {{ t.markup_factor }}
+      </span>
+      <div class="d-flex align-items-center gap-2">
+        <span class="small text-muted">×</span>
+        <input type="number" id="factorInput"
+               class="form-control form-control-sm text-center fw-semibold font-monospace"
+               style="width:90px;"
+               step="0.01" min="0.01" autocomplete="off" placeholder="1.70">
+        <button type="button"
+                id="formulaInfoBtn" aria-label="{{ t.pricing_formula_title }}"
+                class="btn btn-link btn-sm p-0 text-muted border-0 lh-1"
+                style="font-size:1rem;"
+                tabindex="-1">
+          <i class="bi bi-info-circle"></i>
+        </button>
+      </div>
+      <span class="x-small fst-italic text-muted" id="factorSaveStatus"></span>
+    </div>
+
+        <div class="dropdown">
+          <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">{{ 'פעולות נוספות' if lang == 'he' else 'More actions' }}</button>
+          <div class="dropdown-menu dropdown-menu-end">
         <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#newCategoryModal">
           <i class="bi bi-tag me-1"></i>{{ t.new_category_btn }}
         </button>
@@ -125,6 +124,8 @@
         <a href="{{ url_for('assets.export_csv') }}" class="btn btn-outline-secondary btn-sm">
           <i class="bi bi-file-earmark-excel me-1"></i>{{ t.btn_export_excel }}
         </a>
+          </div>
+        </div>
         <a href="{{ url_for('assets.new_asset') }}" class="btn btn-primary btn-sm">
           <i class="bi bi-plus-lg me-1"></i>{{ t.register_asset_btn }}
         </a>
@@ -542,7 +543,7 @@
             {% else %}
               {% set short_qty = 0 %}
             {% endif %}
-            <tr data-asset-row="1"
+            <tr data-asset-row="1" data-stock="{{ asset.quantity if asset.quantity is not none else '' }}"
                 data-group="{{ group_label }}"
                 data-subgroup="{{ asset._subgroup or '' }}"
                 data-serial="{{ asset.serial_number }}"
@@ -565,7 +566,7 @@
                   "price_usd":    asset.price_usd|float if asset.price_usd else 0,
                   "barcode":      asset.barcode or "",
                   "notes":        asset.notes or "",
-                  "created":      asset.created_at.strftime("%d %b %Y") if asset.created_at else "",
+                  "created":      asset.created_at.strftime("%d/%m/%Y") if asset.created_at else "",
                   "open_orders":  open_order_counts.get(asset.id|string, 0),
                   "closed_orders": closed_order_counts.get(asset.id|string, 0),
                   "asset_id":     asset.id|string,
@@ -588,6 +589,7 @@
               <!-- 2. Mfr. Part No. -->
               <td data-hover-cell>
                 <a href="{{ url_for('assets.detail', id=asset.id) }}" class="fw-semibold text-decoration-none font-monospace small" data-hl>{{ asset.serial_number }}</a>
+                {% if asset.model %}<div class="sub-model">{{ asset.model }}</div>{% endif %}
                 {% if asset.barcode %}
                 <div class="text-muted x-small"><i class="bi bi-upc"></i> <span data-hl>{{ asset.barcode }}</span></div>
                 {% endif %}
@@ -602,20 +604,23 @@
               <!-- 5. Commitments -->
               <td class="text-center small">
                 {% if committed > 0 %}
-                <button type="button" class="commit-pill" data-commit-open title="{{ t.commit_click_hint }}">
-                  {{ committed }}<i class="bi bi-list-ul" style="font-size:.75rem;"></i>
+                <button type="button" class="commit-pill {{ 'over' if asset.quantity is not none and committed > stock }}" data-commit-open title="{{ t.commit_click_hint }}">
+                  <b>{{ committed }}</b>{% if asset.quantity is not none %}<span class="of">{{ t.commit_of.format(n=stock) }}</span>{% endif %}
                 </button>
                 {% else %}<span class="text-muted">—</span>{% endif %}
               </td>
 
               <!-- 6. After Commitments -->
-              <td class="text-center small">
+              <td class="avail">
                 {% if asset.quantity is not none %}
+                  {% set _tot = [stock + purchased, committed, 1]|max %}
+                  <div class="meter {{ 'over' if after < 0 }} {{ 'low' if is_low }}" role="img" aria-label="{{ after }}"><i style="width:{{ 100 * ([after, 0]|max) / _tot }}%"></i><u style="width:{{ 100 * committed / _tot }}%"></u></div>
+                  <div class="cap {{ 'hot' if is_low }}">
                   {% if after < 0 %}
                   <span class="fw-bold" style="color:#db2777;">{{ after }}</span>
                   {% else %}
                   {{ after }}
-                  {% endif %}
+                  {% endif %} {{ 'יישארו' if lang == 'he' else 'left' }}</div>
                 {% else %}<span class="text-muted">—</span>{% endif %}
               </td>
 
@@ -686,7 +691,7 @@
                 {% endif %}
                 {% if current_user.is_admin %}
                 <form method="POST" action="{{ url_for('assets.delete', id=asset.id) }}" class="d-inline"
-                      onsubmit="return confirm('{{ t.confirm_delete_asset.format(sn=asset.serial_number) }}')">
+                      data-confirm="{{ t.confirm_delete_asset.format(sn=asset.serial_number) }}" onsubmit="return confirm(this.dataset.confirm)">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <button type="submit"
                           class="btn btn-sm rounded-circle d-inline-flex align-items-center justify-content-center"
@@ -1038,7 +1043,7 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/smart_search.js') }}?v={{ site_credit.version }}"></script>
-<script src="{{ url_for('static', filename='vendor/sortable.min.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/sortable.min.js') }}?v={{ site_credit.version }}"></script>
 <script>
 (function () {
   // ── Translation strings ───────────────────────────────────────────────────
@@ -1086,7 +1091,7 @@
       var val = el.getAttribute('data-val') || '';
       if (!val) return;
       var n = parseFloat(val);
-      var formatted = '$' + n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+      var formatted = '$' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
       el.textContent = visible ? formatted : '****';
     });
   }
@@ -1988,7 +1993,7 @@
   var itemEl  = document.getElementById('commitModalItem');
   var linkEl  = document.getElementById('commitModalItemLink');
   var T = {{ {
-    'loading': t.commit_loading, 'error': t.commit_error, 'none': t.commit_none,
+    'of': t.commit_of, 'loading': t.commit_loading, 'error': t.commit_error, 'none': t.commit_none,
     'summary': t.commit_summary, 'hidden': t.commit_hidden, 'allocs': t.commit_allocations,
     'ests': t.commit_estimates, 'issued': t.commit_issued, 'expired': t.badge_expired,
     'noProject': t.no_project, 'kindA': t.record_type_allocation, 'kindE': t.record_type_estimate,
@@ -1997,6 +2002,8 @@
   } | tojson }};
   var cache = {};
   var reqSeq = 0;
+  // stock of the row whose pill was clicked, for "N out of M"
+  var commitStock = null;
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -2044,6 +2051,8 @@
     if (!d.total) { bodyEl.appendChild(el('div', 'text-muted py-3 text-center', T.none)); return; }
     var sum = el('div', 'alert alert-light border d-flex align-items-center gap-2 py-2 mb-2 small');
     var pill = el('span', 'commit-pill', d.total); pill.style.cursor = 'default';
+    if (commitStock !== null) { pill.textContent = ''; pill.appendChild(el('b', '', d.total)); pill.appendChild(el('span', 'of', fmt(T.of, {n: commitStock})));
+      if (d.total > commitStock) pill.className += ' over'; }
     sum.appendChild(pill);
     sum.appendChild(el('span', '', fmt(T.summary, {total: d.total, a: d.alloc_qty, e: d.est_qty})));
     bodyEl.appendChild(sum);
@@ -2066,6 +2075,7 @@
   }
 
   function open(row) {
+    var q = row.dataset.stock; commitStock = (q === '' || q === undefined) ? null : parseInt(q, 10);
     var id = row.getAttribute('data-asset-id');
     if (!id) return;
     itemEl.textContent = row.getAttribute('data-serial') || '';

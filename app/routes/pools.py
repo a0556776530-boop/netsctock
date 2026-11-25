@@ -3,6 +3,7 @@ from flask_login import login_required, current_user
 from flask_wtf import FlaskForm
 from wtforms import StringField, DecimalField, TextAreaField, SelectField, SubmitField
 from wtforms.validators import DataRequired, Optional, Length, NumberRange
+from bson import ObjectId
 from mongoengine import Q
 from mongoengine.errors import NotUniqueError
 
@@ -10,6 +11,7 @@ from app.models.pool import Pool, PoolTransaction
 from app.models.estimate import Estimate
 from app.utils.mongo_helpers import get_or_404
 from app.utils.audit import audit
+from app.utils.validators import Finite
 
 pools_bp = Blueprint('pools', __name__, url_prefix='/pools')
 
@@ -17,7 +19,7 @@ pools_bp = Blueprint('pools', __name__, url_prefix='/pools')
 class PoolForm(FlaskForm):
     name         = StringField('Pool Name',    validators=[DataRequired(), Length(max=200)])
     emf_number   = StringField('EMF Number',   validators=[DataRequired(), Length(max=50)])
-    total_amount = DecimalField('Total Amount', validators=[DataRequired()], places=2)
+    total_amount = DecimalField('Total Amount', validators=[DataRequired(), Finite(), NumberRange(min=-1e10, max=1e10)], places=2)
     currency     = SelectField('Currency',     choices=[('ILS', '₪ ILS'), ('USD', '$ USD')])
     notes        = TextAreaField('Notes',      validators=[Optional()])
     submit       = SubmitField('Save')
@@ -189,7 +191,7 @@ def link_estimate(id):
         flash('לא נבחרה הקצאה.', 'danger')
         return redirect(url_for('pools.detail', id=id))
 
-    estimate = Estimate.objects(id=estimate_id).first()
+    estimate = Estimate.objects(id=estimate_id).first() if ObjectId.is_valid(estimate_id) else None
     if not estimate:
         flash('הקצאה לא נמצאה.', 'danger')
         return redirect(url_for('pools.detail', id=id))
@@ -253,31 +255,16 @@ def unlink_estimate(id, tx_index):
         abort(403)
 
     pool = get_or_404(Pool, id)
-    try:
-        tx     = pool.transactions[tx_index]
-        amount = round(float(tx.amount_drawn), 2)
-        try:
-            est_id = tx.estimate.id
-        except Exception:
-            flash('לא ניתן לגשת להקצאה (ייתכן שנמחקה). נסה שוב.', 'danger')
-            return redirect(url_for('pools.detail', id=id))
-
-        # Single atomic operation: decrement consumed_amount AND pull transaction
-        from bson import ObjectId
-        result = Pool._get_collection().update_one(
-            {'_id': pool.id},
-            {
-                '$inc':  {'consumed_amount': -amount},
-                '$pull': {'transactions': {'estimate': ObjectId(str(est_id))}},
-            }
-        )
-        if result.modified_count:
-            Estimate.objects(id=est_id, pool=pool.id).update_one(unset__pool=True)
-            audit('pools', 'unlink', pool.name, f'refunded {amount:,.2f}')
-            flash(f'קישור בוטל. {pool.fmt(amount)} הוחזרו לפול.', 'success')
-        else:
-            flash('לא הצלחנו לבטל את הקישור. נסה שוב.', 'danger')
-    except (IndexError, AttributeError):
+    from app.utils.price_sync import refund
+    est_id = (request.form.get('estimate_id') or '').strip()
+    if not ObjectId.is_valid(est_id):
         flash('טרנזקציה לא נמצאה.', 'danger')
-
+        return redirect(url_for('pools.detail', id=id))
+    amount = refund(pool.id, est_id)
+    if amount is None:
+        flash('הקישור כבר בוטל.', 'warning')
+    else:
+        Estimate.objects(id=est_id, pool=pool.id).update_one(unset__pool=True)
+        audit('pools', 'unlink', pool.name, f'refunded {amount:,.2f}')
+        flash(f'קישור בוטל. {pool.fmt(amount)} הוחזרו לפול.', 'success')
     return redirect(url_for('pools.detail', id=id))

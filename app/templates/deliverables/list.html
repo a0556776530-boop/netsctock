@@ -70,7 +70,7 @@
           <td class="fw-semibold">
             <a href="{{ url_for('deliverables.detail', id=d.id) }}" class="text-decoration-none">{{ d.name }}</a>
           </td>
-          <td class="small text-muted">{{ d.budget_date.strftime('%d %b %Y') if d.budget_date else '—' }}</td>
+          <td class="small text-muted">{{ d.budget_date.strftime('%d/%m/%Y') if d.budget_date else '—' }}</td>
           <td class="small font-monospace text-end">{% if d.amount %}{{ '{:,.2f}'.format(d.amount) }}{% else %}—{% endif %}</td>
           {% set ck = 'purchase_currency_' ~ (d.currency or 'ILS').lower().replace(' ', '_') %}
           <td class="small">{{ t[ck] if ck in t else d.currency }}</td>
@@ -94,7 +94,7 @@
             {% endif %}
           </td>
           <td class="text-end text-nowrap">
-            <a href="{{ url_for('deliverables.detail', id=d.id) }}" class="btn btn-sm rounded-circle d-inline-flex align-items-center justify-content-center"
+            <a href="{{ url_for('deliverables.detail', id=d.id) }}" title="{{ t.action_view }}" class="btn btn-sm rounded-circle d-inline-flex align-items-center justify-content-center"
                style="width:30px;height:30px;background:#dbeafe;color:#1d4ed8;border:none;"><i class="bi bi-eye" style="font-size:.8rem;"></i></a>
             {% if current_user.can_edit %}
             <a href="{{ url_for('deliverables.edit', id=d.id) }}" class="btn btn-sm rounded-circle d-inline-flex align-items-center justify-content-center"

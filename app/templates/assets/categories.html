@@ -52,7 +52,7 @@
             </a>
             {% if current_user.is_admin %}
             <form method="POST" action="{{ url_for('assets.delete_category', id=cat.id) }}" class="d-inline"
-                  onsubmit="return confirm('{{ t.confirm_delete_category.format(name=cat.name) }}')">
+                  data-confirm="{{ t.confirm_delete_category.format(name=cat.name) }}" onsubmit="return confirm(this.dataset.confirm)">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2"
                       {% if cat.asset_count %}disabled title="{{ t.in_use_by_assets }}"{% endif %}>

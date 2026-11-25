@@ -16,7 +16,7 @@
       <div class="d-flex gap-3">
         <button type="button" id="btnAllocation"
                 class="btn btn-lg flex-fill type-toggle active-type"
-                style="border:2px solid #3b82f6;background:#eff6ff;color:#1d4ed8;"
+                style="border:2px solid #0B6E88;background:#E2F0F3;color:#085468;"
                 data-type="allocation" onclick="selectType('allocation')">
           <i class="bi bi-archive me-2"></i>{{ t.record_type_allocation }}
         </button>
@@ -59,24 +59,24 @@
         <div class="col-md-4">
           <label class="form-label fw-semibold">{{ t.col_project }}</label>
           <input type="text" name="project_name" class="form-control"
-                 placeholder="e.g. Project Alpha"
+                 placeholder="{{ 'למשל: שדרוג אתר' if lang == 'he' else 'e.g. Project Alpha' }}"
                  value="{{ prefill.project_name if prefill else '' }}" autofocus>
         </div>
         <div class="col-md-5">
           <label class="form-label fw-semibold">{{ t.col_requester }} <span class="text-danger">*</span></label>
           <input type="text" name="task_name" class="form-control {% if prefill and not prefill.task_name %}is-invalid{% endif %}" required
-                 placeholder="e.g. John Smith"
+                 placeholder="{{ 'למשל: שם הענף או האדם' if lang == 'he' else 'e.g. John Smith' }}"
                  value="{{ prefill.task_name if prefill else '' }}">
         </div>
         <div class="col-sm-4">
           <label class="form-label fw-semibold">{{ t.current_date_label }}</label>
           <input type="text" class="form-control bg-light text-muted"
-                 value="{{ today.strftime('%d %b %Y') }}" readonly>
+                 value="{{ today.strftime('%d/%m/%Y') }}" readonly>
         </div>
         <div class="col-sm-4">
           <label class="form-label fw-semibold">{{ t.valid_until_label }}</label>
           <input type="text" class="form-control bg-light text-muted"
-                 value="{{ valid_until.strftime('%d %b %Y') }}" readonly>
+                 value="{{ valid_until.strftime('%d/%m/%Y') }}" readonly>
           <div class="form-text">{{ t.default_3months }}</div>
         </div>
         <div class="col-12">
@@ -265,9 +265,9 @@
             '<td class="text-end small font-monospace"><span class="money">'      + fmt(calcILS(a.price_usd, 1)) + '</span></td>') +
         '<td class="text-end">' +
         (added
-          ? '<button type="button" class="btn btn-sm btn-success py-0 px-2" onclick="removeAsset(\'' + a.id + '\')" title="Click to remove">' +
+          ? '<button type="button" class="btn btn-sm btn-success py-0 px-2" onclick="removeAsset(\'' + a.id + '\')" title="{{ 'לחץ כדי להסיר' if lang == 'he' else 'Click to remove' }}">' +
             '<i class="bi bi-check-lg me-1"></i>{{ t.added_badge }}</button>'
-          : '<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" onclick="addAsset(\'' + a.id + '\')">' +
+          : '<button type="button" aria-label="{{ 'הוסף' if lang == 'he' else 'Add' }}" class="btn btn-sm btn-outline-primary py-0 px-2" onclick="addAsset(\'' + a.id + '\')">' +
             '<i class="bi bi-plus-lg"></i></button>') +
         '</td></tr>';
     });
@@ -445,9 +445,9 @@ function selectType(type) {
   var btnA = document.getElementById('btnAllocation');
   var btnE = document.getElementById('btnEstimate');
   if (type === 'allocation') {
-    btnA.style.border = '2px solid #3b82f6';
-    btnA.style.background = '#eff6ff';
-    btnA.style.color = '#1d4ed8';
+    btnA.style.border = '2px solid #0B6E88';
+    btnA.style.background = '#E2F0F3';
+    btnA.style.color = '#085468';
     btnE.style.border = '2px solid #e2e8f0';
     btnE.style.background = '#f8fafc';
     btnE.style.color = '#64748b';

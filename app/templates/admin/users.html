@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
-  <span class="text-muted small">{{ users | length }} user{{ 's' if users | length != 1 }}</span>
+  <span class="text-muted small">{{ users | length }} {{ 'משתמשים' if lang == 'he' else 'users' }}</span>
   {% if current_user.is_admin %}
   <a href="{{ url_for('admin.new_user') }}" class="btn btn-primary btn-sm">
     <i class="bi bi-person-plus me-1"></i>{{ t.form_create_user }}
@@ -43,24 +43,24 @@
             <div class="d-flex align-items-center gap-2">
               {% if user.role == 'super_admin' %}
               <div class="role-avatar-sm role-super"><i class="bi bi-shield-fill-check"></i></div>
-              <span class="small fw-semibold" style="color:#dc2626;">{{ t.role_super_admin or 'Super Admin' }}</span>
+              <span class="small fw-semibold" style="color:var(--ink);">{{ t.role_super_admin or 'Super Admin' }}</span>
               {% elif user.role == 'admin' %}
-              <div class="role-avatar-sm role-admin"><i class="bi bi-crown-fill"></i></div>
-              <span class="small fw-semibold" style="color:#b45309;">{{ t.role_admin }}</span>
+              <div class="role-avatar-sm role-admin"><i class="bi bi-star-fill"></i></div>
+              <span class="small fw-semibold" style="color:var(--ink);">{{ t.role_admin }}</span>
               {% elif user.role == 'reception' %}
               <div class="role-avatar-sm role-tech"><i class="bi bi-inbox-fill"></i></div>
-              <span class="small fw-semibold" style="color:#0f766e;">{{ t.role_reception }}</span>
+              <span class="small fw-semibold" style="color:var(--ink);">{{ t.role_reception }}</span>
               {% elif user.role == 'warehouse' %}
               <div class="role-avatar-sm role-tech"><i class="bi bi-box-seam-fill"></i></div>
-              <span class="small fw-semibold" style="color:#0369a1;">{{ t.role_warehouse }}</span>
+              <span class="small fw-semibold" style="color:var(--ink);">{{ t.role_warehouse }}</span>
               {% else %}
               <div class="role-avatar-sm role-viewer"><i class="bi bi-eye-fill"></i></div>
-              <span class="small fw-semibold" style="color:#7e22ce;">{{ t.role_viewer }}</span>
+              <span class="small fw-semibold" style="color:var(--ink);">{{ t.role_viewer }}</span>
               {% endif %}
             </div>
           </td>
           <td class="text-center small">{{ user_stats[user.id].tasks }}</td>
-          <td class="small text-muted">{{ user.created_at.strftime('%d %b %Y') if user.created_at else '—' }}</td>
+          <td class="small text-muted">{{ user.created_at.strftime('%d/%m/%Y') if user.created_at else '—' }}</td>
           <td class="text-end text-nowrap">
             {% set can_edit = current_user.is_super_admin or (current_user.is_admin and not user.is_super_admin) %}
             {% if can_edit %}
@@ -72,7 +72,7 @@
               {% set can_delete = current_user.is_super_admin or (current_user.is_admin and user.role == 'viewer') %}
               {% if can_delete %}
               <form method="POST" action="{{ url_for('admin.delete_user', id=user.id) }}" class="d-inline"
-                    onsubmit="return confirm('{{ t.confirm_delete_user.format(name=user.name) }}')">
+                    data-confirm="{{ t.confirm_delete_user.format(name=user.name) }}" onsubmit="return confirm(this.dataset.confirm)">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-sm btn-outline-danger" title="{{ t.action_delete }}">
                   <i class="bi bi-trash"></i>

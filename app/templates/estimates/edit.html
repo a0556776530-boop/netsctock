@@ -12,7 +12,7 @@
     <div class="card-body p-4">
       <h6 class="fw-bold mb-4 d-flex align-items-center gap-2">
         <i class="bi bi-pencil-square text-primary"></i>
-        Edit Estimate —
+        {{ t.btn_edit }}
         <span class="badge bg-primary font-monospace">{{ estimate.allocation_number or estimate.id }}</span>
       </h6>
       <div class="row g-3">
@@ -32,12 +32,12 @@
         <div class="col-md-4">
           <label class="form-label fw-semibold">{{ t.col_project }}</label>
           <input type="text" name="project_name" class="form-control"
-                 value="{{ estimate.project_name or '' }}" placeholder="e.g. Project Alpha">
+                 value="{{ estimate.project_name or '' }}" placeholder="{{ 'למשל: שדרוג אתר' if lang == 'he' else 'e.g. Project Alpha' }}">
         </div>
         <div class="col-md-5">
           <label class="form-label fw-semibold">{{ t.col_requester }} <span class="text-danger">*</span></label>
           <input type="text" name="task_name" class="form-control" required
-                 value="{{ estimate.task_name }}" placeholder="e.g. John Smith">
+                 value="{{ estimate.task_name }}" placeholder="{{ 'למשל: שם הענף או האדם' if lang == 'he' else 'e.g. John Smith' }}">
         </div>
         <div class="col-12">
           <label class="form-label fw-semibold" for="warehouseNotes">
@@ -145,7 +145,7 @@
         <option value="">{{ t.get('pool_no_assignment','— No pool assignment —') }}</option>
         {% for p in active_pools %}
         <option value="{{ p.id }}"
-                {% if estimate.pool and estimate.pool.id == p.id %}selected{% endif %}>
+                {% if current_pool_id == p.id|string %}selected{% endif %}>
           {{ p.name }}{% if p.emf_number %} ({{ p.emf_number }}){% endif %} — {{ t.get('pool_balance_label','Balance:') }} {{ p.fmt(p.balance) }}
         </option>
         {% endfor %}
@@ -221,9 +221,9 @@
             '<td class="text-end small font-monospace"><span class="money">'      + fmt(calcILS(a.price_usd, 1)) + '</span></td>') +
         '<td class="text-end">' +
         (added
-          ? '<button type="button" class="btn btn-sm btn-success py-0 px-2" onclick="removeAsset(\'' + a.id + '\')" title="Click to remove">' +
+          ? '<button type="button" class="btn btn-sm btn-success py-0 px-2" onclick="removeAsset(\'' + a.id + '\')" title="{{ 'לחץ כדי להסיר' if lang == 'he' else 'Click to remove' }}">' +
             '<i class="bi bi-check-lg me-1"></i>{{ t.added_badge }}</button>'
-          : '<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" onclick="addAsset(\'' + a.id + '\')">' +
+          : '<button type="button" aria-label="{{ 'הוסף' if lang == 'he' else 'Add' }}" class="btn btn-sm btn-outline-primary py-0 px-2" onclick="addAsset(\'' + a.id + '\')">' +
             '<i class="bi bi-plus-lg"></i></button>') +
         '</td></tr>';
     });

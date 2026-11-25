@@ -31,7 +31,8 @@ RUN mkdir -p /app/app/uploads/bom
 
 # Run as non-root
 RUN useradd --create-home --uid 1000 appuser \
-    && chown -R appuser:appuser /app
+    && chown -R appuser:appuser /app \
+    && chgrp -R 0 /app/app/uploads && chmod -R g=u /app/app/uploads
 USER appuser
 
 EXPOSE 8080

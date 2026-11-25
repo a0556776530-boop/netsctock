@@ -44,25 +44,56 @@ def charge_for(currency, total_nis, usd_rate):
 
 
 def sync_pools(est_id, total_nis, usd_rate):
-    """Set every pool charge of this allocation to its current total. Returns [(pool, old, new)]."""
+    """Set every pool charge of this allocation to its current total. Returns [(pool, old, new)].
+    The charge is compared-and-set (with retries), and the allocation's total is read again each
+    time, so two people saving at the same moment can never leave a pool off by the difference."""
+    from app.models.estimate import Estimate
     from app.models.pool import Pool
     est_id = _oid(est_id)
     col = Pool._get_collection()
-    changed = []
-    for p in col.find({'transactions.estimate': est_id}, {'name': 1, 'currency': 1, 'transactions': 1}):
-        for tx in p.get('transactions') or []:
-            if tx.get('estimate') != est_id:
-                continue
-            old = round(float(tx.get('amount_drawn') or 0), 2)
-            new = charge_for(tx.get('currency') or p.get('currency') or 'ILS', total_nis, usd_rate)
-            if abs(new - old) < 0.005:
-                continue
-            col.update_one({'_id': p['_id']},
-                           {'$set': {'transactions.$[t].amount_drawn': new},
-                            '$inc': {'consumed_amount': round(new - old, 2)}},
-                           array_filters=[{'t.estimate': est_id}])
-            changed.append((p.get('name'), old, new))
-    return changed
+    first = {}
+    for _ in range(12):
+        fresh = Estimate._get_collection().find_one({'_id': est_id}, {'total_nis': 1, 'usd_rate': 1})
+        if fresh:
+            total_nis, usd_rate = fresh.get('total_nis'), fresh.get('usd_rate')
+        stable = True
+        for p in col.find({'transactions.estimate': est_id}, {'name': 1, 'currency': 1, 'transactions': 1}):
+            for tx in p.get('transactions') or []:
+                if tx.get('estimate') != est_id:
+                    continue
+                raw = tx.get('amount_drawn')
+                old = round(float(raw or 0), 2)
+                new = charge_for(tx.get('currency') or p.get('currency') or 'ILS', total_nis, usd_rate)
+                if abs(new - old) < 0.005:
+                    continue
+                stable = False
+                res = col.update_one({'_id': p['_id'], 'transactions': {'$elemMatch': {'estimate': est_id, 'amount_drawn': raw}}},
+                                     {'$set': {'transactions.$.amount_drawn': new},
+                                      '$inc': {'consumed_amount': round(new - old, 2)}})
+                if res.modified_count:
+                    first[p['_id']] = (p.get('name'), first.get(p['_id'], (None, old))[1], new)
+        if stable:
+            break
+    return list(first.values())
+
+
+def refund(pool_id, est_id):
+    """Remove one allocation's charge from one pool and give the amount back - exactly once.
+    Returns the amount, or None when there was no such charge."""
+    from app.models.pool import Pool
+    est_id = _oid(est_id)
+    col = Pool._get_collection()
+    for _ in range(12):
+        p = col.find_one({'_id': _oid(pool_id), 'transactions.estimate': est_id}, {'transactions': 1})
+        if not p:
+            return None
+        raws = [tx.get('amount_drawn') for tx in p.get('transactions') or [] if tx.get('estimate') == est_id]
+        amount = round(sum(float(r or 0) for r in raws), 2)
+        res = col.update_one({'_id': p['_id'], 'transactions': {'$elemMatch': {'estimate': est_id, 'amount_drawn': raws[0]}}},
+                             {'$inc': {'consumed_amount': -amount}, '$pull': {'transactions': {'estimate': est_id}}})
+        if res.modified_count:
+            return amount
+    return None
 
 
 def unlink_pools(est_id, keep_pool_id=None):
@@ -70,17 +101,13 @@ def unlink_pools(est_id, keep_pool_id=None):
     from app.models.pool import Pool
     est_id = _oid(est_id)
     keep = _oid(keep_pool_id) if keep_pool_id else None
-    col = Pool._get_collection()
     refunded = []
-    for p in col.find({'transactions.estimate': est_id}, {'name': 1, 'transactions': 1}):
+    for p in Pool._get_collection().find({'transactions.estimate': est_id}, {'name': 1}):
         if keep and p['_id'] == keep:
             continue
-        amount = round(sum(float(tx.get('amount_drawn') or 0) for tx in p.get('transactions') or []
-                           if tx.get('estimate') == est_id), 2)
-        col.update_one({'_id': p['_id']},
-                       {'$inc': {'consumed_amount': -amount},
-                        '$pull': {'transactions': {'estimate': est_id}}})
-        refunded.append((p.get('name'), amount))
+        amount = refund(p['_id'], est_id)
+        if amount is not None:
+            refunded.append((p.get('name'), amount))
     return refunded
 
 
@@ -113,21 +140,27 @@ def fill_missing_prices(asset_id, price_usd):
     query = {'status': 'pending',
              'items': {'$elemMatch': {'asset': oid, '$or': [{'unit_price_usd': None}, {'unit_price_usd': 0},
                                                             {'unit_price_usd': {'$exists': False}}]}}}
-    for d in col.find(query, {'items': 1, 'usd_rate': 1, 'maintenance_factor': 1, 'vat_factor': 1,
-                              'total_nis': 1, 'task_name': 1, 'allocation_number': 1}):
-        items = d.get('items') or []
-        for i in items:
-            if i.get('asset') == oid and not i.get('unit_price_usd'):
-                i['unit_price_usd'] = price
-        vat = float(d.get('vat_factor') or vat_now)
-        new_usd, new_nis = totals(items, d.get('usd_rate'), d.get('maintenance_factor'), vat)
-        # only lines of this item that are still at 0 change - a concurrent edit of the record wins
-        col.update_one({'_id': d['_id']},
-                       {'$set': {'items.$[l].unit_price_usd': price, 'total_usd': new_usd, 'total_nis': new_nis}},
-                       array_filters=[{'l.asset': oid, '$or': [{'l.unit_price_usd': None}, {'l.unit_price_usd': 0}]}])
-        pools = sync_pools(d['_id'], new_nis, d.get('usd_rate'))
-        label = f"{d.get('task_name') or ''} (#{d.get('allocation_number') or ''})"
-        out.append((label, round(float(d.get('total_nis') or 0), 2), new_nis, pools))
+    for found in col.find(query, {'_id': 1}):
+        for _ in range(6):
+            d = col.find_one(dict(query, _id=found['_id']))
+            if d is None:
+                break
+            items = [dict(i, unit_price_usd=price) if i.get('asset') == oid and not i.get('unit_price_usd') else i
+                     for i in d.get('items') or []]
+            # the record's own VAT (older records did not store it - it is worked out from their totals)
+            vat = Estimate(vat_factor=d.get('vat_factor'), total_usd=d.get('total_usd'), usd_rate=d.get('usd_rate'),
+                           maintenance_factor=d.get('maintenance_factor'), total_nis=d.get('total_nis')).vat \
+                if d.get('vat_factor') or d.get('total_nis') else vat_now
+            new_usd, new_nis = totals(items, d.get('usd_rate'), d.get('maintenance_factor'), vat)
+            # compare-and-set: an edit or sync that got in first makes this round start again from its result
+            res = col.update_one({'_id': d['_id'], 'items': d.get('items'), 'total_nis': d.get('total_nis'), 'usd_rate': d.get('usd_rate')},
+                                 {'$set': {'items': items, 'total_usd': new_usd, 'total_nis': new_nis, 'vat_factor': vat}})
+            if not res.matched_count:
+                continue
+            pools = sync_pools(d['_id'], new_nis, d.get('usd_rate'))
+            label = f"{d.get('task_name') or ''} (#{d.get('allocation_number') or ''})"
+            out.append((label, round(float(d.get('total_nis') or 0), 2), new_nis, pools))
+            break
     return out
 
 

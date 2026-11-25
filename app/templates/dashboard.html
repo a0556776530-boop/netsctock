@@ -19,279 +19,21 @@
   'assigned':'primary','faulty':'danger',
 } %}
 
-<!-- ── KPI Cards ─────────────────────────────────────────────────────── -->
-<div class="row g-3 mb-4">
-
-  <div class="col-6 col-md-3">
-    <a href="{{ url_for('assets.list_assets') }}" class="text-decoration-none">
-      <div class="card border-0 shadow-sm h-100 kpi-card">
-        <div class="card-body d-flex align-items-center gap-3 py-3">
-          <div class="kpi-icon bg-primary bg-opacity-10">
-            <i class="bi bi-cpu text-primary"></i>
-          </div>
-          <div>
-            <div class="fs-2 fw-bold lh-1">{{ total_assets }}</div>
-            <div class="text-muted small mt-1">{{ t.total_assets }}</div>
-          </div>
-        </div>
-      </div>
-    </a>
-  </div>
-
-  <div class="col-6 col-md-3">
-    <a href="{{ url_for('tasks.list_tasks') }}" class="text-decoration-none">
-      <div class="card border-0 shadow-sm h-100 kpi-card">
-        <div class="card-body d-flex align-items-center gap-3 py-3">
-          <div class="kpi-icon bg-warning bg-opacity-10">
-            <i class="bi bi-list-task text-warning"></i>
-          </div>
-          <div>
-            <div class="fs-2 fw-bold lh-1">{{ open_tasks_count }}</div>
-            <div class="text-muted small mt-1">{{ t.open_tasks }}</div>
-          </div>
-        </div>
-      </div>
-    </a>
-  </div>
-
-  <div class="col-6 col-md-3">
-    <a href="{{ url_for('estimates.list_estimates') }}" class="text-decoration-none">
-      <div class="card border-0 shadow-sm h-100 kpi-card">
-        <div class="card-body d-flex align-items-center gap-3 py-3">
-          <div class="kpi-icon bg-success bg-opacity-10">
-            <i class="bi bi-clipboard2-data text-success"></i>
-          </div>
-          <div>
-            <div class="fs-2 fw-bold lh-1">{{ pending_allocations_count }}</div>
-            <div class="text-muted small mt-1">{{ t.pending_allocations }}</div>
-          </div>
-        </div>
-      </div>
-    </a>
-  </div>
-
-  <div class="col-6 col-md-3">
-    <a href="{{ url_for('purchases.list_purchases') }}" class="text-decoration-none">
-      <div class="card border-0 shadow-sm h-100 kpi-card">
-        <div class="card-body d-flex align-items-center gap-3 py-3">
-          <div class="kpi-icon bg-purple bg-opacity-10" style="background:rgba(139,92,246,.12)!important;">
-            <i class="bi bi-bag" style="color:#8b5cf6;"></i>
-          </div>
-          <div>
-            <div class="fs-2 fw-bold lh-1">{{ open_purchases_count }}</div>
-            <div class="text-muted small mt-1">{{ t.open_purchases }}</div>
-          </div>
-        </div>
-      </div>
-    </a>
-  </div>
-
-  {% if red_line_count > 0 %}
-  <div class="col-6 col-md-3">
-    <a href="{{ url_for('assets.list_assets') }}" class="text-decoration-none">
-      <div class="card border-0 shadow-sm h-100 kpi-card" style="border-left:4px solid #dc3545!important;">
-        <div class="card-body d-flex align-items-center gap-3 py-3">
-          <div class="kpi-icon" style="background:rgba(220,53,69,.12);">
-            <i class="bi bi-exclamation-triangle-fill text-danger"></i>
-          </div>
-          <div>
-            <div class="fs-2 fw-bold lh-1 text-danger">{{ red_line_count }}</div>
-            <div class="text-muted small mt-1">{{ t.low_stock_title }}</div>
-          </div>
-        </div>
-      </div>
-    </a>
-  </div>
-  {% endif %}
-
-</div>
-
-<!-- ── Recent Activity ──────────────────────────────────────────────── -->
-<div class="row g-3 mb-4">
-  <div class="col-12">
-    <div class="card border-0 shadow-sm">
-      <div class="card-header bg-transparent fw-semibold small border-0 pt-3 d-flex justify-content-between align-items-center">
-        <span><i class="bi bi-activity me-1 text-primary"></i>{{ t.recent_activity }}</span>
-        <a href="{{ url_for('main.export_activity') }}" class="btn btn-sm btn-outline-secondary">
-          <i class="bi bi-download me-1"></i>{{ t.btn_download }}
-        </a>
-      </div>
-      <div class="card-body p-0">
-        {% if recent_activity %}
-        <ul class="list-group list-group-flush">
-          {% for a in recent_activity %}
-          <li class="list-group-item d-flex align-items-center gap-3 py-2 px-3">
-            <div class="rounded-circle p-2 flex-shrink-0" style="background:{{ a.action_color }}1a;">
-              <i class="bi {{ a.action_icon }}" style="color:{{ a.action_color }};"></i>
-            </div>
-            <div class="flex-grow-1 overflow-hidden">
-              <div class="small">
-                <span class="fw-semibold">{{ a.action_label }}</span>
-                <span class="text-muted">— {{ a.description }}</span>
-              </div>
-              <div class="x-small text-muted">
-                {% if a.performed_by %}{{ a.performed_by }} · {% endif %}<span data-ts="{{ a.created_at.strftime('%Y-%m-%dT%H:%M:%S') }}">{{ a.created_at.strftime('%d %b %Y, %H:%M') }}</span>
-              </div>
-            </div>
-          </li>
-          {% endfor %}
-        </ul>
-        {% else %}
-        <p class="text-muted text-center small py-4 mb-0">
-          <i class="bi bi-inbox me-1"></i>{{ t.no_recent_activity }}
-        </p>
-        {% endif %}
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ── Purchases Pipeline + Expiring ────────────────────────────────── -->
-<div class="row g-3 mb-4">
-
-  <!-- User activity (admin only) -->
-  {% if current_user.is_admin %}
-  <div class="col-12 col-md-5">
-    <div class="card border-0 shadow-sm h-100">
-      <div class="card-header bg-transparent fw-semibold small border-0 pt-3 d-flex align-items-center justify-content-between">
-        <span><i class="bi bi-people me-1 text-primary"></i>{{ t.user_activity_title }}</span>
-        <span class="x-small text-muted" id="activityUpdated"></span>
-      </div>
-      <div class="card-body p-0" id="userActivityList">
-        <ul class="list-group list-group-flush">
-          {% for row in all_users %}
-          {% set u = row.user %}
-          {% set status = row.status %}
-          {% set diff_min = row.diff_min %}
-          <li class="list-group-item d-flex align-items-center gap-3 py-2 px-3"
-              data-uid="{{ u.id }}"
-              data-role="{{ u.role }}"
-              data-name="{{ u.name }}"
-              data-you="{{ 'true' if u.id == current_user.id else 'false' }}"
-              data-lastlogin="{{ u.last_login.strftime('%d %b') if u.last_login else '' }}">
-            <div class="position-relative flex-shrink-0">
-              {% if user_photos.get(u.name) %}
-              <img src="{{ user_photos[u.name] }}" alt="{{ u.name }}"
-                   style="width:34px;height:34px;border-radius:50%;object-fit:cover;display:block;">
-              {% elif u.role == 'super_admin' %}
-              <div class="role-avatar-sm role-super"><i class="bi bi-shield-fill-check"></i></div>
-              {% elif u.role == 'admin' %}
-              <div class="role-avatar-sm role-admin"><i class="bi bi-crown-fill"></i></div>
-              {% elif u.role == 'warehouse' %}
-              <div class="role-avatar-sm role-tech"><i class="bi bi-box-seam-fill"></i></div>
-              {% elif u.role == 'reception' %}
-              <div class="role-avatar-sm role-tech"><i class="bi bi-inbox-fill"></i></div>
-              {% else %}
-              <div class="role-avatar-sm role-viewer"><i class="bi bi-eye-fill"></i></div>
-              {% endif %}
-              <span class="status-dot position-absolute bottom-0 end-0 rounded-circle border border-2 border-white"
-                    style="width:10px;height:10px;background:#d1d5db;"></span>
-            </div>
-            <div class="flex-grow-1 overflow-hidden">
-              <div class="small fw-semibold text-truncate">
-                {{ u.name }}
-              </div>
-              <div class="x-small text-muted">
-                <span class="opacity-75">
-                  {% if u.role == 'super_admin' %}{{ t.role_super_admin or 'Super Admin' }}
-                  {% elif u.role == 'admin' %}{{ t.role_admin }}
-                  {% elif u.role == 'warehouse' %}{{ t.role_warehouse }}
-                  {% elif u.role == 'reception' %}{{ t.role_reception }}
-                  {% elif u.role == 'technician' %}{{ t.role_technician }}
-                  {% else %}{{ t.role_viewer }}{% endif %}
-                </span>
-                <span class="status-text"> · —</span>
-              </div>
-            </div>
-            <div class="x-small text-muted text-nowrap flex-shrink-0 login-date">{{ u.last_login.strftime('%d %b') if u.last_login else '' }}</div>
-          </li>
-          {% endfor %}
-        </ul>
-      </div>
-    </div>
-  </div>
-  {% endif %}
-
-  <!-- Expiring allocations -->
-  <div class="col-12 col-md-7">
-    <div class="card border-0 shadow-sm h-100 border-start border-warning border-3">
-      <div class="card-header bg-transparent fw-semibold small border-0 pt-3 d-flex justify-content-between align-items-center">
-        <span><i class="bi bi-clock-history me-1 text-warning"></i>{{ t.expiring_soon_title }}
-          {% if expiring_estimates %}
-          <span class="badge bg-warning text-dark ms-1">{{ expiring_estimates | length }}</span>
-          {% endif %}
-        </span>
-        <a href="{{ url_for('estimates.list_estimates') }}" class="small text-muted text-decoration-none">{{ t.view_all }}</a>
-      </div>
-      <div class="card-body p-0">
-        {% if expiring_estimates %}
-        <ul class="list-group list-group-flush">
-          {% for e in expiring_estimates %}
-          {% set expired = e.valid_until < today %}
-          <li class="list-group-item d-flex align-items-center justify-content-between py-2 px-3">
-            <div>
-              <span class="badge bg-primary font-monospace me-2">{{ e.allocation_number or '—' }}</span>
-              <a href="{{ url_for('estimates.detail', id=e.id) }}" class="small fw-semibold text-decoration-none">{% if e.project_name %}{{ e.project_name }}{% else %}<span class="fst-italic fw-normal">{{ t.no_project }}</span>{% endif %}</a>
-              <span class="x-small ms-1">· {{ e.task_name }}</span>
-            </div>
-            <span class="badge {% if expired %}bg-danger{% else %}bg-warning text-dark{% endif %} small text-nowrap">
-              {% if expired %}{{ t.dash_expired }}{% else %}{{ t.dash_expires }}{% endif %}
-              {{ e.valid_until.strftime('%d %b') }}
-            </span>
-          </li>
-          {% endfor %}
-        </ul>
-        {% else %}
-        <p class="text-muted text-center small py-4">
-          <i class="bi bi-check-circle-fill text-success me-1"></i>{{ t.no_expiring }}
-        </p>
-        {% endif %}
-      </div>
-    </div>
-  </div>
-
-</div>
-
-<!-- ── Top Committed + Low Stock ─────────────────────────────────────── -->
-<div class="row g-3 mb-4">
-
-  <!-- Top committed assets -->
-  <div class="col-12 col-md-5">
-    <div class="card border-0 shadow-sm h-100">
-      <div class="card-header bg-transparent fw-semibold small border-0 pt-3">
-        <i class="bi bi-bar-chart-fill me-1 text-primary"></i>{{ t.top_committed_title }}
-      </div>
-      <div class="card-body pt-1">
-        {% if top_committed %}
-        {% set max_committed = top_committed[0].committed %}
-        {% for row in top_committed %}
-        <div class="d-flex align-items-center gap-2 mb-2">
-          <div class="flex-grow-1 overflow-hidden">
-            <div class="d-flex justify-content-between small mb-1">
-              <span class="font-monospace fw-semibold text-truncate">{{ row.asset.serial_number }}</span>
-              <span class="text-muted flex-shrink-0 ms-2">
-                {{ row.committed }} {{ t.col_committed }} / {{ row.asset.quantity or 0 }} {{ t.col_stock_qty }}
-              </span>
-            </div>
-
-          </div>
-        </div>
-        {% endfor %}
-        {% else %}
-        <p class="text-muted small text-center py-3">{{ t.no_expiring }}</p>
-        {% endif %}
-      </div>
-    </div>
-  </div>
-
+<nav class="strip">
+  <a href="{{ url_for('assets.list_assets') }}"><b>{{ total_assets }}</b><span>{{ t.total_assets }}</span></a>
+  <a href="{{ url_for('estimates.list_estimates') }}"><b>{{ pending_allocations_count }}</b><span>{{ t.pending_allocations }}</span></a>
+  <a href="{{ url_for('purchases.list_purchases') }}"><b>{{ open_purchases_count }}</b><span>{{ t.open_purchases }}</span></a>
+  <a href="{{ url_for('tasks.list_tasks') }}"><b>{{ open_tasks_count }}</b><span>{{ t.open_tasks }}</span></a>
+</nav>
+<div class="attn">
   <!-- Low stock -->
-  <div class="col-12 col-md-7">
-    <div class="card border-0 shadow-sm h-100 border-start border-danger border-3">
-      <div class="card-header bg-transparent fw-semibold small border-0 pt-3 d-flex justify-content-between align-items-center">
+  <div class="at">
+    <div class="card h-100 {{ 'is-hot' if low_stock_assets }}">
+      <div class="card-header fw-semibold sec-t border-0 pt-3 d-flex justify-content-between align-items-center">
         <span>
-          <i class="bi bi-exclamation-triangle-fill text-danger me-1"></i>{{ t.low_stock_title }}
-          {% if low_stock_assets %}
-          <span class="badge bg-danger ms-1">{{ low_stock_assets | length }}</span>
+          {{ t.low_stock_title }}
+          {% if red_line_count %}
+          <span class="badge bg-danger ms-1">{{ red_line_count }}</span>
           {% endif %}
         </span>
         <a href="{{ url_for('assets.list_assets') }}" class="small text-muted text-decoration-none">{{ t.view_all }}</a>
@@ -339,7 +81,157 @@
     </div>
   </div>
 
+  <!-- Expiring allocations -->
+  <div class="at">
+    <div class="card h-100 {{ 'is-hot' if expiring_estimates }}">
+      <div class="card-header fw-semibold sec-t border-0 pt-3 d-flex justify-content-between align-items-center">
+        <span>{{ t.expiring_soon_title }}
+          {% if expiring_estimates %}
+          <span class="badge bg-warning text-dark ms-1">{{ expiring_estimates | length }}</span>
+          {% endif %}
+        </span>
+        <a href="{{ url_for('estimates.list_estimates') }}" class="small text-muted text-decoration-none">{{ t.view_all }}</a>
+      </div>
+      <div class="card-body p-0">
+        {% if expiring_estimates %}
+        <ul class="list-group list-group-flush">
+          {% for e in expiring_estimates %}
+          {% set expired = e.valid_until < today %}
+          <li class="list-group-item d-flex align-items-center justify-content-between py-2 px-3">
+            <div>
+              <span class="badge bg-primary font-monospace me-2">{{ e.allocation_number or '—' }}</span>
+              <a href="{{ url_for('estimates.detail', id=e.id) }}" class="small fw-semibold text-decoration-none">{% if e.project_name %}{{ e.project_name }}{% else %}<span class="fst-italic fw-normal">{{ t.no_project }}</span>{% endif %}</a>
+              <span class="x-small ms-1">· {{ e.task_name }}</span>
+            </div>
+            <span class="badge {% if expired %}bg-danger{% else %}bg-warning text-dark{% endif %} small text-nowrap">
+              {% if expired %}{{ t.dash_expired }}{% else %}{{ t.dash_expires }}{% endif %}
+              {{ e.valid_until.strftime('%d/%m') if e.valid_until else '—' }}
+            </span>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-muted text-center small py-4">
+          <i class="bi bi-check-circle-fill text-success me-1"></i>{{ t.no_expiring }}
+        </p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
 </div>
+<div class="row g-3 mb-3">
+  <div class="col-12 col-lg-7"><div class="card h-100">
+    <div class="card-header border-0"><span class="sec-t">{{ t.top_committed_title }}</span></div>
+    <div class="card-body pt-1">
+      {% for row in top_committed %}
+      {% set q = row.asset.quantity or 0 %}{% set c = row.committed %}
+      {% set free = [q - c, 0]|max %}{% set tot = [q, c, 1]|max %}
+      <div class="mb-3">
+        <div class="d-flex justify-content-between mb-1"><bdi class="fw-semibold">{{ row.asset.serial_number }}</bdi><span class="cap m-0 {{ 'hot' if c > q }}">{{ t.col_committed }} {{ c }}{% if row.asset.quantity is not none %} {{ t.commit_of.format(n=q) }}{% endif %}</span></div>
+        <div class="meter {{ 'over' if c > q }}"><i style="width:{{ 100 * free / tot }}%"></i><u style="width:{{ 100 * c / tot }}%"></u></div>
+      </div>
+      {% else %}<p class="text-muted py-3 mb-0">{{ t.no_expiring }}</p>{% endfor %}
+    </div>
+  </div></div>
+  <!-- User activity (admin only) -->
+  {% if current_user.is_admin %}
+  <div class="col-12 col-lg-5">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header fw-semibold sec-t border-0 pt-3 d-flex align-items-center justify-content-between">
+        <span>{{ t.user_activity_title }}</span>
+        <span class="x-small text-muted" id="activityUpdated"></span>
+      </div>
+      <div class="card-body p-0" id="userActivityList">
+        <ul class="list-group list-group-flush">
+          {% for row in all_users %}
+          {% set u = row.user %}
+          {% set status = row.status %}
+          {% set diff_min = row.diff_min %}
+          <li class="list-group-item d-flex align-items-center gap-3 py-2 px-3"
+              data-uid="{{ u.id }}"
+              data-role="{{ u.role }}"
+              data-name="{{ u.name }}"
+              data-you="{{ 'true' if u.id == current_user.id else 'false' }}"
+              data-lastlogin="{{ u.last_login.strftime('%d/%m') if u.last_login else '' }}">
+            <div class="position-relative flex-shrink-0">
+              {% if user_photos.get(u.name) %}
+              <img src="{{ user_photos[u.name] }}" alt="{{ u.name }}"
+                   style="width:34px;height:34px;border-radius:50%;object-fit:cover;display:block;">
+              {% elif u.role == 'super_admin' %}
+              <div class="role-avatar-sm role-super"><i class="bi bi-shield-fill-check"></i></div>
+              {% elif u.role == 'admin' %}
+              <div class="role-avatar-sm role-admin"><i class="bi bi-star-fill"></i></div>
+              {% elif u.role == 'warehouse' %}
+              <div class="role-avatar-sm role-tech"><i class="bi bi-box-seam-fill"></i></div>
+              {% elif u.role == 'reception' %}
+              <div class="role-avatar-sm role-tech"><i class="bi bi-inbox-fill"></i></div>
+              {% else %}
+              <div class="role-avatar-sm role-viewer"><i class="bi bi-eye-fill"></i></div>
+              {% endif %}
+              <span class="status-dot position-absolute bottom-0 end-0 rounded-circle border border-2 border-white"
+                    style="width:10px;height:10px;background:#d1d5db;"></span>
+            </div>
+            <div class="flex-grow-1 overflow-hidden">
+              <div class="small fw-semibold text-truncate">
+                {{ u.name }}
+              </div>
+              <div class="x-small text-muted">
+                <span class="opacity-75">
+                  {% if u.role == 'super_admin' %}{{ t.role_super_admin or 'Super Admin' }}
+                  {% elif u.role == 'admin' %}{{ t.role_admin }}
+                  {% elif u.role == 'warehouse' %}{{ t.role_warehouse }}
+                  {% elif u.role == 'reception' %}{{ t.role_reception }}
+                  {% elif u.role == 'technician' %}{{ t.role_technician }}
+                  {% else %}{{ t.role_viewer }}{% endif %}
+                </span>
+                <span class="status-text"> · —</span>
+              </div>
+            </div>
+            <div class="x-small text-muted text-nowrap flex-shrink-0 login-date">{{ u.last_login.strftime('%d/%m') if u.last_login else '' }}</div>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+</div>
+    <div class="card border-0 shadow-sm">
+      <div class="card-header fw-semibold sec-t border-0 pt-3 d-flex justify-content-between align-items-center">
+        <span>{{ t.recent_activity }}</span>
+        {% if current_user.is_admin %}<a href="{{ url_for('main.export_activity') }}" class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-download me-1"></i>{{ t.btn_download }}
+        </a>{% endif %}
+      </div>
+      <div class="card-body p-0">
+        {% if recent_activity %}
+        <ul class="list-group list-group-flush">
+          {% for a in recent_activity %}
+          <li class="list-group-item d-flex align-items-center gap-3 py-2 px-3">
+            <div class="rounded-circle p-2 flex-shrink-0" style="background:{{ a.action_color }}1a;">
+              <i class="bi {{ a.action_icon }}" style="color:{{ a.action_color }};"></i>
+            </div>
+            <div class="flex-grow-1 overflow-hidden">
+              <div class="small">
+                <span class="fw-semibold">{{ a.action_label }}</span>
+                <span class="text-muted">— {{ a.description }}</span>
+              </div>
+              <div class="x-small text-muted">
+                {% if a.performed_by %}{{ a.performed_by }} · {% endif %}<span data-ts="{{ a.created_at.strftime('%Y-%m-%dT%H:%M:%S') }}">{{ a.created_at.strftime('%d/%m/%Y %H:%M') }}</span>
+              </div>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-muted text-center small py-4 mb-0">
+          <i class="bi bi-inbox me-1"></i>{{ t.no_recent_activity }}
+        </p>
+        {% endif %}
+      </div>
+    </div>
 
 {% endblock %}
 
@@ -370,6 +262,7 @@
   var isHe = '{{ lang }}' === 'he';
 
   function refreshActivity() {
+    if (!document.getElementById('userActivityList')) return;
     fetch('/api/user-activity')
       .then(function(r) { return r.json(); })
       .then(function(data) {

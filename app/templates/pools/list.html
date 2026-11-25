@@ -46,8 +46,8 @@
           </td>
           <td class="font-monospace small text-muted">{{ pool.emf_number }}</td>
           <td class="text-end small">{{ pool.fmt(pool.total_amount) }}</td>
-          <td class="text-end small text-danger">{{ pool.fmt(pool.consumed_amount) }}</td>
-          <td class="text-end small fw-semibold {% if is_deficit %}text-danger{% elif pool.balance < pool.total_amount * 0.15 %}text-danger{% else %}text-success{% endif %}">
+          <td class="text-end small">{{ pool.fmt(pool.consumed_amount) }}</td>
+          <td class="text-end small fw-semibold {% if is_deficit %}text-danger{% elif pool.balance < (pool.total_amount or 0) * 0.15 %}text-danger{% else %}text-success{% endif %}">
             {{ pool.fmt(pool.balance) }}
           </td>
           <td>

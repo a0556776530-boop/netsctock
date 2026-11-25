@@ -54,7 +54,7 @@
             <a href="{{ url_for('estimates.detail', id=e.id) }}" class="text-decoration-none">{% if e.project_name %}{{ e.project_name }}{% else %}<span class="fst-italic fw-normal">{{ t.no_project }}</span>{% endif %}</a>
           </td>
           <td>{{ e.task_name }}</td>
-          <td class="small">{{ e.created_date.strftime('%d %b %Y') }}</td>
+          <td class="small">{{ e.created_date.strftime('%d/%m/%Y') if e.created_date else '—' }}</td>
           <td>
             {% if e.status == 'withdrawn' %}
             <span class="badge bg-secondary">{{ t.get('status_withdrawn', 'Withdrawn') }}</span>
@@ -66,7 +66,7 @@
           <td class="small {% if closed_at %}text-success fw-semibold{% else %}text-muted{% endif %}"
               dir="ltr" style="text-align:left;">
             {% if closed_at %}
-            <i class="bi bi-check2-circle me-1"></i>{{ closed_at.strftime('%d %b %Y, %H:%M') }}
+            <i class="bi bi-check2-circle me-1"></i>{{ closed_at.strftime('%d/%m/%Y %H:%M') }}
             {% else %}—{% endif %}
           </td>
           <td class="small fw-semibold">{{ (e.withdrawn_by if e.status == 'withdrawn' else e.warehouse_completed_by) or '—' }}</td>
@@ -80,7 +80,7 @@
               <i class="bi bi-pencil"></i>
             </a>
             <form method="POST" action="{{ url_for('estimates.restore', id=e.id) }}" class="d-inline"
-                  onsubmit="return confirm('{{ (t.confirm_restore_estimate_no if e.record_type == 'estimate' else t.confirm_restore_assign).format(no=e.allocation_number) }}')">
+                  data-confirm="{{ (t.confirm_restore_estimate_no if e.record_type == 'estimate' else t.confirm_restore_assign).format(no=e.allocation_number) }}" onsubmit="return confirm(this.dataset.confirm)">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button type="submit" class="btn btn-sm btn-outline-success" title="{{ t.btn_restore_pending }}">
                 <i class="bi bi-arrow-counterclockwise"></i>
@@ -88,7 +88,7 @@
             </form>
             {% if current_user.is_admin %}
             <form method="POST" action="{{ url_for('estimates.delete', id=e.id) }}" class="d-inline"
-                  onsubmit="return confirm('{{ t.confirm_delete_estimate.format(name=e.task_name) }}')">
+                  data-confirm="{{ t.confirm_delete_estimate.format(name=e.task_name) }}" onsubmit="return confirm(this.dataset.confirm)">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button type="submit" class="btn btn-sm btn-outline-danger" title="{{ t.action_delete }}">
                 <i class="bi bi-trash3"></i>

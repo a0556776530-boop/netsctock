@@ -2,6 +2,7 @@ import csv
 import io
 import json
 import re
+from datetime import datetime
 from flask import Blueprint, render_template, redirect, url_for, flash, request, abort, g, Response, current_app, jsonify
 from markupsafe import Markup
 from flask_login import login_required, current_user
@@ -15,6 +16,7 @@ from app.models.asset import Asset, AssetType, AssetEvent, SubCategory
 from app.models.purchase import Purchase, ACTIVE_STATUSES
 from app.utils.events import log_event
 from app.utils.audit import audit, diff, summary
+from app.utils.validators import Finite
 from app.utils.translations import localize_form
 from app.utils.mongo_helpers import get_or_404
 from app.utils.cache import cache
@@ -46,7 +48,8 @@ def _assets_aggregations():
                        {'$match': {'status': {'$in': ACTIVE_STATUSES}}},
                        {'$unwind': '$items'},
                        {'$match': {'items.asset': {'$exists': True, '$ne': None}}},
-                       {'$group': {'_id': '$items.asset', 'total': {'$sum': '$items.quantity'}}},
+                       {'$group': {'_id': '$items.asset', 'total': {'$sum': {'$max': [0, {'$subtract': [   # what is still on its way: ordered less received
+                                {'$ifNull': ['$items.quantity', 0]}, {'$ifNull': ['$items.received_qty', 0]}]}]}}}},
                    ])}
 
     open_order_counts = {str(r['_id']): r['count']
@@ -153,10 +156,10 @@ class AssetForm(FlaskForm):
     manufacturer  = StringField('Manufacturer',    validators=[Optional(), Length(max=150)])
     subcategory_id = SelectField('Sub-category', coerce=str, validators=[Optional()])
     notes         = TextAreaField('Notes',         validators=[Optional()])
-    price_usd     = DecimalField('Price USD ($)',  validators=[Optional(), NumberRange(min=0)], places=None)  # keep cents
-    price_nis     = DecimalField('Price NIS (₪)',  validators=[Optional(), NumberRange(min=0)], places=None)
+    price_usd     = DecimalField('Price USD ($)',  validators=[Optional(), Finite(), NumberRange(min=0, max=1e9)], places=None)  # keep cents
+    price_nis     = DecimalField('Price NIS (₪)',  validators=[Optional(), Finite(), NumberRange(min=0, max=1e9)], places=None)
     quantity      = IntegerField('Stock Qty',      validators=[Optional(), NumberRange(min=0)])
-    min_threshold = IntegerField('Min Threshold',  validators=[Optional(), NumberRange(min=0)])
+    min_threshold = IntegerField('Min Threshold',  validators=[Optional(), NumberRange(min=0, max=10 ** 8)])
     submit        = SubmitField('Save Asset')
 
     def populate_choices(self):
@@ -342,7 +345,10 @@ def list_assets():
         if cat in by_type:
             grouped_assets.append((CATEGORY_LABELS.get(cat, cat), by_type[cat]))
             seen.add(cat)
-    for cat, items in by_type.items():
+    rest = [(cat, items) for cat, items in by_type.items() if cat not in seen]
+    if sort == 'created_at':   # dragging rows must not move their whole category: newest item decides, as for rows never dragged
+        rest.sort(key=lambda g: max((x.created_at for x in g[1] if x.created_at), default=datetime.min), reverse=True)
+    for cat, items in rest:
         if cat not in seen:
             grouped_assets.append((cat, items))
 
@@ -596,7 +602,7 @@ def edit(id):
     if request.method == 'GET':
         form.component_id.data  = asset.component_id or ''
         form.serial_number.data = asset.serial_number
-        form.asset_type_id.data = str(asset.asset_type.id) if asset.asset_type else ''
+        form.asset_type_id.data = str(asset.safe_asset_type.id) if asset.safe_asset_type else ''
         form.model.data         = asset.model or ''
         form.manufacturer.data  = asset.manufacturer or ''
         form.subcategory_id.data = _subcategory_id_of(asset)
@@ -609,6 +615,10 @@ def edit(id):
     if form.validate_on_submit():
         _before = _asset_snapshot(asset)
         photo_data = request.form.get('photo_data', '').strip()
+        if photo_data and photo_data != 'REMOVE' and (
+                not photo_data.startswith(('data:image/jpeg;', 'data:image/png;', 'data:image/gif;', 'data:image/webp;'))
+                or len(photo_data) > 5 * 1024 * 1024):
+            photo_data = ''
         asset.component_id  = (form.component_id.data or '').strip() or None
         asset.serial_number = form.serial_number.data.strip().upper()
         asset.asset_type, asset.subcategory = _category_and_sub(
@@ -671,27 +681,27 @@ def _fill_price_in_allocations(asset, t):
 
 def _detach_asset_everywhere(asset_oid):
     """Remove an item from every purchase order and allocation/estimate that lists it,
-    so it can always be deleted. Stored estimate totals are scaled down to match."""
+    so it can always be deleted. Stored estimate totals are computed again from the lines that stay."""
     from app.models.estimate import Estimate
     from app.models.purchase import Purchase
     Purchase._get_collection().update_many({'items.asset': asset_oid},
                                            {'$pull': {'items': {'asset': asset_oid}}})
     col = Estimate._get_collection()
-    from app.utils.price_sync import sync_pools
-    for d in col.find({'items.asset': asset_oid}, {'items': 1, 'total_usd': 1, 'total_nis': 1, 'usd_rate': 1}):
-        removed = sum((i.get('unit_price_usd') or 0) * (i.get('quantity') or 0)
-                      for i in d.get('items', []) if i.get('asset') == asset_oid)
-        upd = {}
-        old_usd = d.get('total_usd')
-        if old_usd:
-            new_usd = max(0.0, old_usd - removed)
-            upd['total_usd'] = new_usd
-            if d.get('total_nis') is not None:
-                upd['total_nis'] = round(d['total_nis'] * (new_usd / old_usd), 2)
-        col.update_one({'_id': d['_id']}, {'$set': upd, '$pull': {'items': {'asset': asset_oid}}} if upd
-                       else {'$pull': {'items': {'asset': asset_oid}}})
-        if 'total_nis' in upd:
-            sync_pools(d['_id'], upd['total_nis'], d.get('usd_rate'))
+    from app.utils.price_sync import sync_pools, totals
+    for found in list(col.find({'items.asset': asset_oid}, {'_id': 1})):
+        for _ in range(6):
+            d = col.find_one({'_id': found['_id'], 'items.asset': asset_oid})
+            if d is None:
+                break
+            left = [i for i in d.get('items') or [] if i.get('asset') != asset_oid]
+            vat = Estimate(vat_factor=d.get('vat_factor'), total_usd=d.get('total_usd'), usd_rate=d.get('usd_rate'),
+                           maintenance_factor=d.get('maintenance_factor'), total_nis=d.get('total_nis')).vat
+            usd, nis = totals(left, d.get('usd_rate'), d.get('maintenance_factor'), vat)
+            res = col.update_one({'_id': d['_id'], 'items': d.get('items'), 'total_nis': d.get('total_nis')},
+                                 {'$set': {'items': left, 'total_usd': usd, 'total_nis': nis, 'vat_factor': vat}})
+            if res.matched_count:
+                sync_pools(d['_id'], nis, d.get('usd_rate'))
+                break
 
 
 @assets_bp.route('/<id>/delete', methods=['POST'])

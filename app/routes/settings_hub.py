@@ -341,7 +341,7 @@ def register(bp):
         _need_super()
         t = getattr(g, 't', {})
         val = request.form.get('alloc_counter', '').strip()
-        if val.isdigit() and int(val) > 0:
+        if val.isdecimal() and len(val) <= 9 and int(val) > 0:
             old = int(AppSetting.get('alloc_counter') or 0)
             AppSetting.set('alloc_counter', int(val))
             audit('settings', 'counter', t.get('settings_counter_title', 'Allocation number counter'), f'{old} → {int(val)}')

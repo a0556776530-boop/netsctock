@@ -145,7 +145,7 @@
 
             <!-- Min Threshold (Red Line) -->
             <div class="col-md-4">
-              {{ form.min_threshold.label(class="form-label fw-semibold") }}
+              <label class="form-label fw-semibold" for="{{ form.min_threshold.id }}">{{ t.col_alert }}</label>
               {{ form.min_threshold(class="form-control", type="text", inputmode="numeric") }}
             </div>
           </div>

@@ -153,6 +153,6 @@ fi
 echo
 echo "${c_green}============================================================${c_off}"
 echo "${c_green}  DONE. Open the site and press Ctrl+F5.${c_off}"
-echo "${c_green}  Check: the inventory page shows the red reset-stock button.${c_off}"
+echo "${c_green}  Check: Settings > About shows the new version number.${c_off}"
 echo "${c_green}  To undo: helm rollback $RELEASE -n $NAMESPACE${c_off}"
 echo "${c_green}============================================================${c_off}"
