@@ -310,3 +310,6 @@ table:not(#assetsTable) td:not(.text-end):not(.avail) { max-width: 38ch; } .dl-s
 @media (max-width: 767.98px) { #assetsTable tr[data-asset-row] > td:last-child { position: static; } }
 #assetsTable > tbody > tr[data-asset-row] > td { padding-block: .38rem; } #assetsTable .sub-model { line-height: 1.25; } .avail .meter { height: 7px; } .avail .cap { margin-top: 1px; }
 .log-details { min-width: 200px; overflow-wrap: anywhere; }
+
+.commit-group { font-weight: 600; margin-bottom: 4px; letter-spacing: 0 !important; color: var(--ink) !important; font-size: .95rem !important; } .commit-group::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--act); margin-inline-end: 8px; }
+.commit-group.is-issued::before { background: var(--ok); }

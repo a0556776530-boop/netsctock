@@ -507,11 +507,12 @@ def _commitment_breakdown(asset_id):
         return None
     today = date.today()
     can_see_estimates = current_user.is_super_admin
-    rows, hidden_n, hidden_qty, alloc_qty, est_qty = [], 0, 0, 0, 0
+    rows, hidden_n, hidden_qty, alloc_qty, issued_qty, est_qty = [], 0, 0, 0, 0, 0
     cur = Estimate._get_collection().find(
         {'status': 'pending', 'items.asset': oid},
         {'record_type': 1, 'allocation_number': 1, 'project_name': 1, 'task_name': 1, 'items': 1,
-         'created_date': 1, 'created_at': 1, 'valid_until': 1, 'warehouse_status': 1})
+         'created_date': 1, 'created_at': 1, 'valid_until': 1, 'warehouse_status': 1,
+         'warehouse_completed_at': 1, 'warehouse_completed_by': 1})
     for d in cur:
         qty = sum(int(i.get('quantity') or 0) for i in (d.get('items') or []) if i.get('asset') == oid)
         if qty <= 0:
@@ -523,8 +524,12 @@ def _commitment_breakdown(asset_id):
                 hidden_n += 1
                 hidden_qty += qty
                 continue
+        elif d.get('warehouse_status') == 'completed':
+            kind = 'issued'          # an allocation the warehouse already handed out: its own group
+            issued_qty += qty
         else:
             alloc_qty += qty
+        done = d.get('warehouse_completed_at') if kind == 'issued' else None
         vu = d.get('valid_until')
         vu_d = vu.date() if isinstance(vu, _dt) else vu
         created = d.get('created_date') or d.get('created_at')
@@ -539,16 +544,19 @@ def _commitment_breakdown(asset_id):
             'created_sort': created.isoformat() if created else '',
             'valid_until': vu_d.strftime('%d/%m/%Y') if vu_d else '',
             'expired': bool(vu_d and vu_d < today),
-            'issued': kind == 'allocation' and d.get('warehouse_status') == 'completed',
+            'issued': kind == 'issued',
+            'issued_at': done.strftime('%d/%m/%Y %H:%M') if done else '',
+            'issued_by': (d.get('warehouse_completed_by') or '') if kind == 'issued' else '',
             'url': url_for('estimates.detail', id=str(d['_id'])),
         })
-    # allocations first, newest first inside each group
+    # allocations, then what was issued, then estimates; newest first inside each group
     rows.sort(key=lambda r: r['created_sort'], reverse=True)
-    rows.sort(key=lambda r: 0 if r['kind'] == 'allocation' else 1)
+    rows.sort(key=lambda r: ('allocation', 'issued', 'estimate').index(r['kind']))
     return {
         'rows': rows,
-        'total': alloc_qty + est_qty,
+        'total': alloc_qty + issued_qty + est_qty,
         'alloc_qty': alloc_qty,
+        'issued_qty': issued_qty,
         'est_qty': est_qty,
         'hidden_n': hidden_n,
         'hidden_qty': hidden_qty,

@@ -1998,7 +1998,8 @@
     'ests': t.commit_estimates, 'issued': t.commit_issued, 'expired': t.badge_expired,
     'noProject': t.no_project, 'kindA': t.record_type_allocation, 'kindE': t.record_type_estimate,
     'colNum': t.col_number, 'colProject': t.col_project, 'colReq': t.col_requester,
-    'colQty': t.col_qty, 'colDate': t.col_date
+    'colQty': t.col_qty, 'colDate': t.col_date, 'summaryI': t.commit_summary_issued,
+    'colIssuedBy': t.commit_issued_by, 'colIssuedAt': t.commit_issued_at
   } | tojson }};
   var cache = {};
   var reqSeq = 0;
@@ -2015,11 +2016,12 @@
   function badge(text, cls, style) { var b = el('span', 'badge ' + (cls || ''), text); if (style) b.style.cssText = style; return b; }
 
   function table(rows) {
+    var isIssued = rows[0].kind === 'issued';   // this group also says who handed it out and when
     var wrap = el('div', 'table-responsive');
     var tbl  = el('table', 'table table-sm align-middle mb-0');
     tbl.style.fontSize = '.88rem';
     var th = el('thead', 'table-light'), hr = el('tr');
-    [T.colNum, T.colProject, T.colReq, T.colQty, T.colDate, ''].forEach(function (h, i) {
+    [T.colNum, T.colProject, T.colReq, T.colQty].concat(isIssued ? [T.colIssuedBy, T.colIssuedAt] : [T.colDate, '']).forEach(function (h, i) {
       var c = el('th', i === 3 ? 'text-center' : '', h); hr.appendChild(c);
     });
     th.appendChild(hr); tbl.appendChild(th);
@@ -2035,10 +2037,10 @@
       c2.appendChild(a);
       var c3 = el('td', '', r.requester || '—');
       var c4 = el('td', 'text-center font-monospace fw-bold', r.qty);
-      var c5 = el('td', 'text-muted', r.created || '—'); c5.dir = 'ltr'; c5.style.textAlign = 'start';
-      var c6 = el('td', 'text-nowrap');
-      if (r.issued)  c6.appendChild(badge(T.issued,  'bg-success-subtle text-success border border-success-subtle me-1'));
-      if (r.expired) c6.appendChild(badge(T.expired, 'bg-danger-subtle text-danger border border-danger-subtle'));
+      var date = function (v) { var c = el('td', 'text-muted text-nowrap'); var b = el('bdi', '', v || '—'); b.dir = 'ltr'; c.appendChild(b); return c; };
+      var c5 = isIssued ? el('td', '', r.issued_by || '—') : date(r.created);
+      var c6 = isIssued ? date(r.issued_at) : el('td', 'text-nowrap');
+      if (r.expired && !isIssued) c6.appendChild(badge(T.expired, 'bg-danger-subtle text-danger border border-danger-subtle'));
       [c1, c2, c3, c4, c5, c6].forEach(function (c) { tr.appendChild(c); });
       tb.appendChild(tr);
     });
@@ -2054,13 +2056,18 @@
     if (commitStock !== null) { pill.textContent = ''; pill.appendChild(el('b', '', d.total)); pill.appendChild(el('span', 'of', fmt(T.of, {n: commitStock})));
       if (d.total > commitStock) pill.className += ' over'; }
     sum.appendChild(pill);
-    sum.appendChild(el('span', '', fmt(T.summary, {total: d.total, a: d.alloc_qty, e: d.est_qty})));
+    sum.appendChild(el('span', '', fmt(d.issued_qty ? T.summaryI : T.summary, {total: d.total, a: d.alloc_qty, i: d.issued_qty, e: d.est_qty})));
     bodyEl.appendChild(sum);
     var allocs = d.rows.filter(function (r) { return r.kind === 'allocation'; });
     var ests   = d.rows.filter(function (r) { return r.kind === 'estimate'; });
     if (allocs.length) {
       bodyEl.appendChild(el('div', 'commit-group', T.allocs + ' · ' + d.alloc_qty));
       bodyEl.appendChild(table(allocs));
+    }
+    var issued = d.rows.filter(function (r) { return r.kind === 'issued'; });
+    if (issued.length) {
+      bodyEl.appendChild(el('div', 'commit-group is-issued mt-2', T.issued + ' · ' + d.issued_qty));
+      bodyEl.appendChild(table(issued));
     }
     if (ests.length) {
       bodyEl.appendChild(el('div', 'commit-group mt-2', T.ests + ' · ' + ests.reduce(function (s, r) { return s + r.qty; }, 0)));

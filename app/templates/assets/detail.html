@@ -142,38 +142,33 @@
     </h6>
     {% if commit.total %}
     <span class="commit-pill {{ 'over' if asset.quantity is not none and commit.total > asset.quantity }}"><b>{{ commit.total }}</b>{% if asset.quantity is not none %}<span class="of">{{ t.commit_of.format(n=asset.quantity) }}</span>{% endif %}</span>
-    <span class="small text-muted">{{ t.commit_summary.format(total=commit.total, a=commit.alloc_qty, e=commit.est_qty) }}</span>
+    <span class="small text-muted">{{ (t.commit_summary_issued if commit.issued_qty else t.commit_summary).format(total=commit.total, a=commit.alloc_qty, i=commit.issued_qty, e=commit.est_qty) }}</span>
     {% endif %}
   </div>
   <div class="card-body pt-2">
     {% if not commit.total %}
     <div class="text-muted small py-2"><i class="bi bi-inbox me-1 opacity-50"></i>{{ t.commit_none }}</div>
     {% else %}
-    {% if commit.rows %}
+    {% for kind, label in (('allocation', t.commit_allocations), ('issued', t.commit_issued), ('estimate', t.commit_estimates)) %}
+    {% set part = commit.rows | selectattr('kind', 'equalto', kind) | list %}
+    {% if part %}
+    <div class="commit-group {{ 'is-issued' if kind == 'issued' }} {{ 'mt-3' if not loop.first }}">{{ label }} · {{ part | sum(attribute='qty') }}</div>
     <div class="table-responsive">
       <table class="table table-sm table-hover align-middle mb-0 commit-table" style="font-size:.85rem;">
         <thead class="table-light">
           <tr>
-            <th>{{ t.col_type }}</th>
             <th>{{ t.col_number }}</th>
             <th>{{ t.col_project }}</th>
             <th>{{ t.col_requester }}</th>
             <th class="text-center">{{ t.col_qty }}</th>
-            <th>{{ t.col_date }}</th>
-            <th></th>
+            <th>{{ t.commit_issued_by if kind == 'issued' else t.col_date }}</th>
+            <th>{{ t.commit_issued_at if kind == 'issued' else '' }}</th>
           </tr>
         </thead>
         <tbody>
-          {% for r in commit.rows %}
+          {% for r in part %}
           <tr class="commit-row" data-href="{{ r.url }}" style="cursor:pointer;">
-            <td>
-              {% if r.kind == 'estimate' %}
-              <span class="badge" style="background:#8b5cf6;">{{ t.record_type_estimate }}</span>
-              {% else %}
-              <span class="badge bg-primary">{{ t.record_type_allocation }}</span>
-              {% endif %}
-            </td>
-            <td><span class="badge bg-light text-dark border font-monospace">{{ r.number or '—' }}</span></td>
+            <td><span class="badge {{ 'bg-primary' if kind != 'estimate' }} font-monospace" {% if kind == 'estimate' %}style="background:#8b5cf6;"{% endif %}>{{ r.number or '—' }}</span></td>
             <td>
               <a href="{{ r.url }}" class="fw-semibold text-decoration-none">
                 {% if r.project %}{{ r.project }}{% else %}<span class="fst-italic fw-normal">{{ t.no_project }}</span>{% endif %}
@@ -181,17 +176,20 @@
             </td>
             <td>{{ r.requester or '—' }}</td>
             <td class="text-center font-monospace fw-bold">{{ r.qty }}</td>
-            <td class="text-muted" dir="ltr" style="text-align:start;">{{ r.created }}</td>
-            <td class="text-nowrap">
-              {% if r.issued %}<span class="badge bg-success-subtle text-success border border-success-subtle">{{ t.commit_issued }}</span>{% endif %}
-              {% if r.expired %}<span class="badge bg-danger-subtle text-danger border border-danger-subtle">{{ t.badge_expired }}</span>{% endif %}
-            </td>
+            {% if kind == 'issued' %}
+            <td>{{ r.issued_by or '—' }}</td>
+            <td class="text-muted text-nowrap"><bdi dir="ltr">{{ r.issued_at or '—' }}</bdi></td>
+            {% else %}
+            <td class="text-muted text-nowrap"><bdi dir="ltr">{{ r.created }}</bdi></td>
+            <td class="text-nowrap">{% if r.expired %}<span class="badge bg-danger-subtle text-danger border border-danger-subtle">{{ t.badge_expired }}</span>{% endif %}</td>
+            {% endif %}
           </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
     {% endif %}
+    {% endfor %}
     {% if commit.hidden_n %}
     <div class="small text-muted mt-2"><i class="bi bi-lock me-1"></i>{{ t.commit_hidden.format(qty=commit.hidden_qty, n=commit.hidden_n) }}</div>
     {% endif %}
