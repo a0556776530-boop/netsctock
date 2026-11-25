@@ -349,7 +349,8 @@ if ('serviceWorker' in navigator) {
   function _ping() {
     if (document.hidden) return;
     fetch('/api/ping').then(function(r) {
-      if (r.redirected) window.location.href = r.url;
+      // signed out meanwhile: sign in, then back to the page that was open
+      if (r.redirected) window.location.href = {{ url_for('auth.login')|tojson }} + '?next=' + encodeURIComponent(location.pathname + location.search);
     });
   }
   setInterval(_ping, 20000);

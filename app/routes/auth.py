@@ -98,7 +98,7 @@ def login():
             next_page = re.sub(r'[\t\r\n]', '', request.args.get('next', ''))
             if (not next_page
                     or not next_page.startswith('/')
-                    or next_page.startswith('//')
+                    or next_page.startswith(('//', '/api/'))   # another site, or a background call: not a page to land on
                     or next_page[1:2] == '\\'):
                 next_page = ''
             flash(t.get('flash_welcome', 'Welcome back, {name}!').format(name=matched.name), 'success')
