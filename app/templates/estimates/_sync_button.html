@@ -1,6 +1,11 @@
-{# Sync prices to the inventory: amber when something differs, green when up to date #}
+{# Sync prices to the inventory: filled purple when something differs, purple outline when up to date #}
+<style>
+  .btn-sync { --bs-btn-color:#fff; --bs-btn-bg:#7c3aed; --bs-btn-border-color:#7c3aed; --bs-btn-hover-color:#fff; --bs-btn-hover-bg:#6d28d9; --bs-btn-hover-border-color:#6d28d9;
+              --bs-btn-active-color:#fff; --bs-btn-active-bg:#5b21b6; --bs-btn-active-border-color:#5b21b6; --bs-btn-focus-shadow-rgb:124,58,237; }
+  .btn-sync.is-ok { --bs-btn-color:#7c3aed; --bs-btn-bg:transparent; }
+</style>
 {% if sync.open %}
-<button type="button" class="btn btn-sm {{ 'btn-warning' if sync.full.changed else 'btn-outline-success' }} fw-semibold" id="syncBtn"
+<button type="button" class="btn btn-sm btn-sync {{ 'is-ok' if not sync.full.changed }} fw-semibold" id="syncBtn"
         data-bs-toggle="modal" data-bs-target="#syncModal">
   <i class="bi {{ 'bi-arrow-repeat' if sync.full.changed else 'bi-check2-circle' }} me-1"></i>{{ t.sync_btn }}{% if not sync.full.changed %} · {{ t.sync_ok_badge }}{% endif %}
 </button>
