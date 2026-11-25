@@ -29,5 +29,10 @@ class Deliverable(me.Document):
     requirement = me.StringField(max_length=200)
     order       = me.StringField(max_length=200)
     notes       = me.StringField(max_length=2000)
+    # the order output PDF - its bytes are in DeliverableFile, only what the lists show is here
+    file_name   = me.StringField(max_length=255)
+    file_size   = me.IntField()
+    file_at     = me.DateTimeField()
+    file_by     = me.StringField(max_length=100)
     created_at  = me.DateTimeField(default=datetime.utcnow)
     created_by  = me.ReferenceField('User')

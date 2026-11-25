@@ -57,6 +57,7 @@
           <th>{{ t.purchase_col_emf }}</th>
           <th>{{ t.purchase_col_requirement }}</th>
           <th>{{ t.purchase_col_order }}</th>
+          <th class="text-center">{{ t.dlf_col }}</th>
           <th style="min-width:170px;">{{ t.purchase_col_status }}</th>
           <th></th>
         </tr>
@@ -65,7 +66,7 @@
         {% for d in items %}
         <tr class="dl-row {{ 'cancelled' if d.status == statuses[-1] }}" data-status="{{ d.status }}"
             data-cents="{{ ((d.amount or 0) * 100) | round(0) | int }}" data-cur="{{ d.currency or 'ILS' }}"
-            data-q="{{ [d.name, d.emf, d.requirement, d.order, d.notes] | select | join(' ') | lower }}">
+            data-q="{{ [d.name, d.emf, d.requirement, d.order, d.notes, d.file_name] | select | join(' ') | lower }}">
           <td class="fw-semibold">
             <a href="{{ url_for('deliverables.detail', id=d.id) }}" class="text-decoration-none">{{ d.name }}</a>
           </td>
@@ -76,6 +77,11 @@
           <td class="small">{{ d.emf or '—' }}</td>
           <td class="small">{{ d.requirement or '—' }}</td>
           <td class="small">{{ d.order or '—' }}</td>
+          <td class="text-center">
+            {% if d.file_name %}<a href="{{ url_for('deliverables.order_file', id=d.id) }}" target="_blank" class="text-danger fs-5" title="{{ d.file_name }}" aria-label="{{ d.file_name }}"><i class="bi bi-file-earmark-pdf-fill"></i></a>
+            {% elif current_user.can_edit %}<a href="{{ url_for('deliverables.detail', id=d.id) }}#order-file" class="text-muted fs-5" title="{{ t.dlf_upload }}" aria-label="{{ t.dlf_upload }}"><i class="bi bi-file-earmark-plus"></i></a>
+            {% else %}<span class="text-muted">—</span>{% endif %}
+          </td>
           <td class="st">
             {% if current_user.can_edit %}
             <select class="dl-status" data-id="{{ d.id }}" style="background:{{ status_colors.get(d.status, '#475569') }};">
@@ -106,7 +112,7 @@
         </tr>
         {% endfor %}
         <tr id="dlEmpty" style="{{ 'display:none;' if items }}">
-          <td colspan="9" class="text-center text-muted py-5">
+          <td colspan="10" class="text-center text-muted py-5">
             <i class="bi bi-person-workspace fs-3 d-block mb-2 opacity-50"></i>{{ t.get('no_deliverables_found', 'No deliverables yet.') }}
           </td>
         </tr>

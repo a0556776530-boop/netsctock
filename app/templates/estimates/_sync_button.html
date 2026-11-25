@@ -1,0 +1,11 @@
+{# Sync prices to the inventory: amber when something differs, green when up to date #}
+{% if sync.open %}
+<button type="button" class="btn btn-sm {{ 'btn-warning' if sync.full.changed else 'btn-outline-success' }} fw-semibold" id="syncBtn"
+        data-bs-toggle="modal" data-bs-target="#syncModal">
+  <i class="bi {{ 'bi-arrow-repeat' if sync.full.changed else 'bi-check2-circle' }} me-1"></i>{{ t.sync_btn }}{% if not sync.full.changed %} · {{ t.sync_ok_badge }}{% endif %}
+</button>
+{% else %}
+<span class="d-inline-block" tabindex="0" title="{{ t.sync_closed }}">
+  <button type="button" class="btn btn-sm btn-outline-secondary" disabled><i class="bi bi-arrow-repeat me-1"></i>{{ t.sync_btn }}</button>
+</span>
+{% endif %}

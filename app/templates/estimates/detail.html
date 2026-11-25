@@ -120,6 +120,7 @@
       <i class="bi bi-pencil me-1"></i>{{ t.btn_edit_estimate }}
     </a>
     {% endif %}
+    {% if sync %}{% include 'estimates/_sync_button.html' %}{% endif %}
     <a href="{{ url_for('estimates.export_csv', id=estimate.id) }}" class="btn btn-sm btn-outline-success">
       <i class="bi bi-filetype-csv me-1"></i>{{ t.nav_export }} CSV
     </a>
@@ -188,6 +189,8 @@
     {% endif %}
   </div>
 </div>
+
+{% if sync and sync.open %}{% include 'estimates/_sync_modal.html' %}{% endif %}
 
 <!-- Budget -->
 {% set bstat = estimate.budget_status %}
@@ -423,6 +426,18 @@
             </td>
           </tr>
           {% endif %}
+          {% if estimate.price_synced_at %}
+          <tr>
+            <td class="text-muted fw-semibold">{{ t.sync_last }}</td>
+            <td>
+              <i class="bi bi-arrow-repeat me-1"></i>{{ estimate.price_synced_by or '—' }}
+              <span class="text-muted text-nowrap" dir="ltr">{{ (estimate.price_synced_at | localtime).strftime('%d/%m/%Y %H:%M') }}</span>
+              {% if estimate.price_synced_from is not none %}
+              <div class="x-small text-muted">{{ t.sync_last_from }}: <span class="money text-nowrap">{{ '{:,.2f}'.format(estimate.price_synced_from) }} ₪</span></div>
+              {% endif %}
+            </td>
+          </tr>
+          {% endif %}
           <tr>
             <td class="text-muted fw-semibold">{{ t.col_valid_until }}</td>
             <td class="{% if estimate.valid_until < now.date() %}text-danger fw-semibold{% endif %}">
@@ -471,7 +486,7 @@
             </thead>
             <tbody>
               {% for item in estimate.items %}
-              {% set unit_ils = (item.unit_price_usd|float * estimate.usd_rate|float * (estimate.maintenance_factor or 1.7) * vat_factor) %}
+              {% set unit_ils = ((item.unit_price_usd or 0)|float * estimate.usd_rate|float * (estimate.maintenance_factor or 1.7) * vat_factor) %}
               {% set a = item.safe_asset %}
               <tr>
                 <td class="small font-monospace fw-semibold">

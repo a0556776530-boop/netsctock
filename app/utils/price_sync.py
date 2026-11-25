@@ -5,6 +5,8 @@ Rules:
   inventory never touches a line that already has a price.
 - A line saved WITHOUT a price (0) takes the item's price as soon as the item gets one
   (fill_missing_prices), and the pool charge follows.
+- A person may bring an ACTIVE record to today's inventory prices with the sync button
+  (sync_preview / sync_apply) - the only thing that changes a price that was already saved.
 - A pool's charge for an allocation equals that allocation's own total (so editing its
   quantities, moving it to another pool or deleting it adjusts the pool).
 """
@@ -127,3 +129,134 @@ def fill_missing_prices(asset_id, price_usd):
         label = f"{d.get('task_name') or ''} (#{d.get('allocation_number') or ''})"
         out.append((label, round(float(d.get('total_nis') or 0), 2), new_nis, pools))
     return out
+
+
+# ── Sync one allocation / estimate to today's inventory prices (by request only) ─────────────
+def sync_open(d):
+    """Only an active record is synced: not withdrawn and not issued by the warehouse."""
+    return (d.get('status') or 'pending') == 'pending' and d.get('warehouse_status') != 'completed'
+
+
+def _raw(est_id):
+    from app.models.estimate import Estimate
+    return Estimate._get_collection().find_one({'_id': _oid(est_id)})
+
+
+def _plan(d, assets, own_vat, today, with_rates):
+    """What the record would look like after a sync. Nothing is written."""
+    old = {'rate': float(d.get('usd_rate') or 0), 'maint': float(d.get('maintenance_factor') or 1.7), 'vat': own_vat}
+    new = dict(today) if with_rates else dict(old)
+
+    def unit(price, f):
+        return round(price * f['rate'] * f['maint'] * f['vat'], 2)
+
+    def line(item, f):
+        return totals([item], f['rate'], f['maint'], f['vat'])[1]
+
+    lines, new_items = [], []
+    for i in d.get('items') or []:
+        a = assets.get(_oid(i.get('asset')))
+        was = float(i.get('unit_price_usd') or 0)
+        stock = float((a or {}).get('price_usd') or 0)
+        # an item that has no price in the inventory now (or was deleted) keeps the price it has
+        now = stock if stock > 0 else was
+        after = dict(i, unit_price_usd=now)
+        before_nis, after_nis = line(i, old), line(after, new)
+        usd_changed = abs(now - was) > 1e-9
+        lines.append({'pn': (a or {}).get('serial_number') or '—', 'model': (a or {}).get('model') or '',
+                      'qty': int(i.get('quantity') or 0), 'old_usd': was, 'new_usd': now,
+                      'old_unit': unit(was, old), 'new_unit': unit(now, new), 'old_nis': before_nis, 'new_nis': after_nis,
+                      'note': 'gone' if a is None else ('no_price' if stock <= 0 else ''),
+                      'usd_changed': usd_changed, 'changed': usd_changed or abs(after_nis - before_nis) >= 0.005})
+        new_items.append(after)
+    rates_changed = any(abs(new[k] - old[k]) > 1e-9 for k in old)
+    new_usd, new_nis = totals(new_items, new['rate'], new['maint'], new['vat'])
+    old_usd, old_nis = round(float(d.get('total_usd') or 0), 2), round(float(d.get('total_nis') or 0), 2)
+    return {'lines': lines, 'items': new_items, 'old': old, 'new': new, 'rates_changed': rates_changed,
+            'old_nis': old_nis, 'new_nis': new_nis, 'old_usd': old_usd, 'new_usd': new_usd,
+            'diff': round(new_nis - old_nis, 2), 'n_kept': sum(1 for x in lines if x['note']),
+            'changed': bool(lines) and (rates_changed or any(x['usd_changed'] for x in lines)
+                                        or abs(new_nis - old_nis) >= 0.005 or abs(new_usd - old_usd) >= 0.005)}
+
+
+def _pool_effect(est_id, total_nis, usd_rate):
+    """What sync_pools would do to every pool charged for this record, and the balance after it."""
+    from app.models.pool import Pool
+    out = []
+    for p in Pool._get_collection().find({'transactions.estimate': est_id},
+                                         {'name': 1, 'currency': 1, 'transactions': 1, 'total_amount': 1, 'consumed_amount': 1}):
+        for tx in p.get('transactions') or []:
+            if tx.get('estimate') != est_id:
+                continue
+            cur = tx.get('currency') or p.get('currency') or 'ILS'
+            old = round(float(tx.get('amount_drawn') or 0), 2)
+            new = charge_for(cur, total_nis, usd_rate)
+            bal = float(p.get('total_amount') or 0) - float(p.get('consumed_amount') or 0)
+            out.append({'name': p.get('name'), 'sym': '₪' if cur == 'ILS' else '$', 'old': old, 'new': new,
+                        'bal_new': round(bal - (new - old), 2)})
+    return out
+
+
+def sync_preview(est_id, d=None):
+    """{'full': plan, 'prices': plan, ...}. 'full' = prices + today's rate, factors and VAT (equal to what the
+    inventory shows now); 'prices' = only the dollar prices, at the record's own locked rate.
+    Each plan carries a token of everything it was computed from, so what is applied is what was shown."""
+    import hashlib
+    import json
+    from app.models.asset import Asset
+    from app.models.estimate import Estimate
+    from app.models.settings import AppSetting
+    d = d or _raw(est_id)
+    if d is None:
+        return None
+    ids = [_oid(i.get('asset')) for i in d.get('items') or []]
+    assets = {a['_id']: a for a in Asset._get_collection().find(
+        {'_id': {'$in': ids}}, {'serial_number': 1, 'model': 1, 'price_usd': 1})}
+    own_vat = Estimate(vat_factor=d.get('vat_factor'), total_usd=d.get('total_usd'), usd_rate=d.get('usd_rate'),
+                       maintenance_factor=d.get('maintenance_factor'), total_nis=d.get('total_nis')).vat
+    today = {'rate': round(AppSetting.get('usd_base_rate') * AppSetting.get('bina_factor'), 6),
+             'maint': float(AppSetting.get('maintenance_factor') or 1.7), 'vat': _vat()}
+    out = {'doc': d, 'open': sync_open(d)}
+    for mode in ('full', 'prices'):
+        p = _plan(d, assets, own_vat, today, mode == 'full')
+        p['pools'] = _pool_effect(d['_id'], p['new_nis'], p['new']['rate'])
+        seen = [mode, p['old'], p['new'], p['old_nis'], p['new_nis'],
+                [[str(i.get('asset')), x['qty'], x['old_usd'], x['new_usd']] for i, x in zip(p['items'], p['lines'])]]
+        p['token'] = hashlib.sha256(json.dumps(seen, sort_keys=True).encode()).hexdigest()[:32]
+        out[mode] = p
+    return out
+
+
+def sync_apply(est_id, mode, token, by):
+    """Write the plan the user saw. Returns (result, plan); result is
+    'done' | 'same' (already up to date) | 'closed' | 'stale' (something changed since the preview) | 'missing'."""
+    from datetime import datetime
+    from app.models.estimate import Estimate
+    from app.models.pool import Pool
+    d = _raw(est_id)
+    if d is None:
+        return 'missing', None
+    if not sync_open(d):
+        return 'closed', None
+    plan = sync_preview(est_id, d)['full' if mode == 'full' else 'prices']
+    if not plan['changed']:
+        return 'same', plan
+    if token != plan['token']:
+        return 'stale', plan
+    new = plan['new']
+    # compare-and-set: an edit, withdrawal or second sync that got in first makes this one a no-op
+    same = {k: d.get(k) for k in ('items', 'status', 'warehouse_status', 'usd_rate', 'maintenance_factor',
+                                  'vat_factor', 'total_nis')}
+    res = Estimate._get_collection().update_one(
+        dict(same, _id=d['_id']),
+        {'$set': {'items': plan['items'], 'usd_rate': new['rate'], 'maintenance_factor': new['maint'],
+                  'vat_factor': new['vat'], 'total_nis': plan['new_nis'], 'total_usd': plan['new_usd'],
+                  'price_synced_at': datetime.utcnow(), 'price_synced_by': by, 'price_synced_from': plan['old_nis']}})
+    if not res.matched_count:
+        return 'stale', plan
+    plan['pool_changes'] = sync_pools(d['_id'], plan['new_nis'], new['rate'])
+    if plan['rates_changed']:
+        Pool._get_collection().update_many({'transactions.estimate': d['_id']},
+                                           {'$set': {'transactions.$[t].exchange_rate': new['rate']}},
+                                           array_filters=[{'t.estimate': d['_id']}])
+    return 'done', plan

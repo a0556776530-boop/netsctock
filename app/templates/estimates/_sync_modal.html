@@ -1,0 +1,108 @@
+{% macro nis(v) %}<span class="money text-nowrap" dir="ltr">{{ '{:,.2f}'.format(v) }} ₪</span>{% endmacro %}
+{% macro usd(v) %}<span class="money text-nowrap" dir="ltr">${{ '{:,.2f}'.format(v) }}</span>{% endmacro %}
+{% set can_sync = sync.full.changed or sync.prices.changed %}
+<div class="modal fade" id="syncModal" tabindex="-1" aria-labelledby="syncTitle" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold" id="syncTitle"><i class="bi bi-arrow-repeat me-1"></i>{{ t.sync_title }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        {% if not can_sync %}
+        <div class="alert alert-success mb-0"><i class="bi bi-check2-circle me-1"></i>{{ t.sync_uptodate }}</div>
+        {% else %}
+        {% if estimate.budget_status == 'received' %}
+        <div class="alert alert-warning py-2 small"><i class="bi bi-exclamation-triangle me-1"></i>{{ t.sync_budget_warn }}</div>
+        {% endif %}
+        <div class="d-flex gap-2 border rounded-3 py-2 px-3 mb-3">
+          <input class="form-check-input flex-shrink-0 mt-1" type="checkbox" id="syncRates" autocomplete="off" checked>
+          <label for="syncRates">
+            <span class="fw-semibold small">{{ t.sync_with_rates }}</span>
+            <span class="d-block x-small text-muted">{{ t.sync_with_rates_hint }}</span>
+          </label>
+        </div>
+        {% for mode in ('full', 'prices') %}
+        {% set p = sync[mode] %}
+        <div class="sync-plan" data-mode="{{ mode }}" data-token="{{ p.token }}" data-changed="{{ 1 if p.changed else 0 }}" {% if mode == 'prices' %}hidden{% endif %}>
+          <div class="row g-2 mb-3 text-center">
+            <div class="col-md-4"><div class="border rounded-3 p-2"><div class="x-small text-muted">{{ t.sync_total_old }}</div><div class="fw-bold font-monospace">{{ nis(p.old_nis) }}</div></div></div>
+            <div class="col-md-4"><div class="border border-primary rounded-3 p-2 bg-primary-subtle"><div class="x-small text-muted">{{ t.sync_total_new }}</div><div class="fw-bold font-monospace sync-new">{{ nis(p.new_nis) }}</div></div></div>
+            <div class="col-md-4"><div class="border rounded-3 p-2"><div class="x-small text-muted">{{ t.sync_total_diff }}</div><div class="fw-bold font-monospace {{ 'text-danger' if p.diff > 0 else ('text-success' if p.diff < 0) }}"><span class="money text-nowrap" dir="ltr">{{ '{:+,.2f}'.format(p.diff) if p.diff else '0.00' }} ₪</span></div></div></div>
+          </div>
+          {% if p.rates_changed %}
+          <div class="d-flex flex-wrap gap-2 small mb-3">
+            {% for k, lbl in (('rate', t.sync_rate), ('maint', t.sync_factor), ('vat', t.sync_vat)) %}
+            {% if p.old[k] != p.new[k] %}<span class="badge bg-light text-dark border fw-normal text-wrap">{{ lbl }}: <bdi dir="ltr">{{ '%g'|format(p.old[k]) }} → <b>{{ '%g'|format(p.new[k]) }}</b></bdi></span>{% endif %}
+            {% endfor %}
+          </div>
+          {% endif %}
+          {% for q in p.pools %}
+          <div class="alert {{ 'alert-danger' if q.bal_new < 0 else 'alert-info' }} py-2 small">
+            <i class="bi bi-wallet2 me-1"></i>{{ t.sync_pool }} <b>{{ q.name }}</b>:
+            <span class="money text-nowrap" dir="ltr">{{ '{:,.2f}'.format(q.old) }} {{ q.sym }} → <b>{{ '{:,.2f}'.format(q.new) }} {{ q.sym }}</b></span>
+            · {{ t.sync_pool_bal }}: <span class="money text-nowrap" dir="ltr">{{ '{:,.2f}'.format(q.bal_new) }} {{ q.sym }}</span>
+            {% if q.bal_new < 0 %}<b>· {{ t.sync_pool_neg }}</b>{% endif %}
+          </div>
+          {% endfor %}
+          {% if not p.changed %}<div class="alert alert-success py-2 small"><i class="bi bi-check2-circle me-1"></i>{{ t.sync_uptodate_prices if mode == 'prices' else t.sync_uptodate }}</div>{% endif %}
+          <div class="table-responsive">
+            <table class="table table-sm align-middle small mb-0">
+              <thead class="table-light"><tr>
+                <th>{{ t.col_part_no }}</th><th class="text-center">{{ t.col_qty }}</th>
+                <th class="text-end">{{ t.sync_col_old }}</th><th class="text-end">{{ t.sync_col_new }}</th><th class="text-end">{{ t.sync_col_line }}</th>
+              </tr></thead>
+              <tbody>
+                {% for l in p.lines %}
+                <tr class="{{ 'table-warning' if l.changed }}">
+                  <td><bdi class="font-monospace fw-semibold">{{ l.pn }}</bdi>
+                    {% if l.model %}<div class="x-small text-muted">{{ l.model }}</div>{% endif %}
+                    {% if l.note %}<div class="x-small text-danger"><i class="bi bi-exclamation-circle me-1"></i>{{ t['sync_note_' ~ l.note] }}</div>{% endif %}</td>
+                  <td class="text-center">{{ l.qty }}</td>
+                  <td class="text-end font-monospace">{{ nis(l.old_unit) }}<div class="x-small text-muted">{{ usd(l.old_usd) }}</div></td>
+                  <td class="text-end font-monospace {{ 'fw-bold' if l.changed }}">{{ nis(l.new_unit) }}<div class="x-small text-muted">{{ usd(l.new_usd) }}</div></td>
+                  <td class="text-end font-monospace fw-semibold">{{ nis(l.new_nis) }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        {% endfor %}
+        {% endif %}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t.get('btn_cancel', 'Cancel') }}</button>
+        {% if can_sync %}
+        <form method="POST" action="{{ url_for('estimates.sync_prices', id=estimate.id) }}" id="syncForm" class="m-0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="mode" id="syncMode" value="full">
+          <input type="hidden" name="token" id="syncToken" value="{{ sync.full.token }}">
+          <button type="submit" class="btn btn-primary fw-semibold" id="syncApply"><i class="bi bi-arrow-repeat me-1"></i>{{ t.sync_apply }}</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% if can_sync %}
+<script>
+(function () {
+  var box = document.getElementById('syncRates'), btn = document.getElementById('syncApply');
+  function pick() {
+    var mode = box.checked ? 'full' : 'prices';
+    document.querySelectorAll('.sync-plan').forEach(function (p) {
+      var on = p.dataset.mode === mode;
+      p.hidden = !on;
+      if (!on) return;
+      document.getElementById('syncMode').value = mode;
+      document.getElementById('syncToken').value = p.dataset.token;
+      btn.disabled = p.dataset.changed !== '1';
+    });
+  }
+  box.addEventListener('change', pick);
+  window.addEventListener('pageshow', pick);
+  document.getElementById('syncForm').addEventListener('submit', function () { btn.disabled = true; });
+})();
+</script>
+{% endif %}

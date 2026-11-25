@@ -103,7 +103,8 @@ AREA_COLORS = {
 ACTION_ICONS = {'withdrawn': 'bi-check2-circle', 'issued': 'bi-box-seam', 'restore': 'bi-arrow-counterclockwise',
                 'delete': 'bi-trash3', 'import': 'bi-file-earmark-arrow-up', 'reset': 'bi-arrow-repeat',
                 'sysdoc': 'bi-journal-richtext', 'sysdoc_delete': 'bi-journal-x',
-                'budget': 'bi-cash-coin'}
+                'budget': 'bi-cash-coin', 'price_sync': 'bi-arrow-repeat', 'file': 'bi-file-earmark-pdf',
+                'file_delete': 'bi-file-earmark-x'}
 FEED_SKIP = ('login', 'backup')
 
 

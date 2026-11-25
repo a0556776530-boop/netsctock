@@ -402,8 +402,51 @@ def detail(id):
     # Warehouse workers can only view allocations
     if current_user.is_warehouse and rec_type != 'allocation':
         abort(403)
-    return render_template('estimates/detail.html', estimate=estimate, vat_factor=estimate.vat,
+    sync = None
+    if current_user.can_edit:
+        from app.utils.price_sync import sync_preview
+        sync = sync_preview(estimate.id)
+    return render_template('estimates/detail.html', estimate=estimate, vat_factor=estimate.vat, sync=sync,
                            pool_charged=_pool_charged(estimate), can_budget=_can_budget(estimate))
+
+
+@estimates_bp.route('/<id>/sync-prices', methods=['POST'])
+@login_required
+def sync_prices(id):
+    """Bring this allocation / estimate to the prices the inventory shows now (only when asked to)."""
+    if not current_user.can_edit:
+        abort(403)
+    estimate = get_or_404(Estimate, id)
+    if estimate.record_type == 'estimate' and not current_user.is_super_admin:
+        abort(403)
+    t = getattr(g, 't', {})
+    back = redirect(url_for('estimates.detail', id=str(estimate.id)))
+    from app.utils.price_sync import sync_apply
+    mode = 'full' if request.form.get('mode') == 'full' else 'prices'
+    result, plan = sync_apply(estimate.id, mode, request.form.get('token') or '', current_user.name)
+    if result == 'done':
+        _invalidate_list_cache()
+        parts = [f"{_fmt2(plan['old_nis'])} -> {_fmt2(plan['new_nis'])} NIS"]
+        parts += [f"pool {p}: {_fmt2(o)} -> {_fmt2(n)}" for p, o, n in plan['pool_changes']]
+        if plan['rates_changed']:
+            o, n = plan['old'], plan['new']
+            parts.append(f"rate {o['rate']:g} -> {n['rate']:g}, factor {o['maint']:g} -> {n['maint']:g}, VAT {o['vat']:g} -> {n['vat']:g}")
+        parts += [f"{x['pn']}: ${_fmt2(x['old_usd'])} -> ${_fmt2(x['new_usd'])}" for x in plan['lines'] if x['usd_changed']]
+        audit('allocations', 'price_sync', _est_label(estimate), '; '.join(parts))
+        msg = t.get('sync_done', 'Synced: {o} -> {n} NIS.').format(o=_fmt2(plan['old_nis']), n=_fmt2(plan['new_nis']))
+        if plan['pool_changes']:
+            msg += ' ' + t.get('sync_done_pools', 'Pool charge updated: {p}.').format(p=', '.join(c[0] or '' for c in plan['pool_changes']))
+        if plan['n_kept']:
+            msg += ' ' + t.get('sync_done_kept', '{k} lines kept their price.').format(k=plan['n_kept'])
+        flash(msg, 'success')
+    else:
+        key, cat = {'same': ('sync_same', 'info'), 'closed': ('sync_closed', 'warning')}.get(result, ('sync_stale', 'warning'))
+        flash(t.get(key, 'Nothing was changed.'), cat)
+    return back
+
+
+def _fmt2(v):
+    return f'{float(v or 0):,.2f}'
 
 
 def _pool_charged(estimate):

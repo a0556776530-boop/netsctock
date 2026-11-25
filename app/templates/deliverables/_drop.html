@@ -1,0 +1,35 @@
+{# PDF drop zone - used in the form and on the deliverable's page #}
+<style>
+  .dlf-drop { border:2px dashed #cbd5e1; border-radius:.75rem; padding:1.1rem; text-align:center; position:relative; transition:background .15s, border-color .15s; }
+  .dlf-drop:hover, .dlf-drop.over, .dlf-drop:focus-within { border-color:#0d6efd; background:rgba(13,110,253,.06); }
+  .dlf-drop.ok { border-style:solid; border-color:#16a34a; background:rgba(22,163,74,.07); }
+  .dlf-drop.bad { border-color:#dc2626; background:rgba(220,38,38,.06); }
+  .dlf-drop input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; }
+</style>
+<div class="dlf-drop" id="dlfDrop">
+  <i class="bi bi-cloud-arrow-up fs-3 text-primary"></i>
+  <div class="fw-semibold small text-break" id="dlfText">{{ t.dlf_drop }}</div>
+  <div class="x-small text-muted" id="dlfSub">{{ t.dlf_hint.format(mb=max_mb) }}</div>
+  <input type="file" name="order_file" id="dlfInput" accept=".pdf,application/pdf" aria-label="{{ t.dlf_title }}">
+</div>
+<script>
+(function () {
+  var box = document.getElementById('dlfDrop'), inp = document.getElementById('dlfInput'),
+      txt = document.getElementById('dlfText'), sub = document.getElementById('dlfSub');
+  var MAX = {{ max_mb }} * 1048576, T0 = txt.textContent, S0 = sub.textContent;
+  var E_TYPE = {{ t.dlf_err_type|tojson }}, E_SIZE = {{ t.dlf_err_size.format(mb=max_mb)|tojson }};
+  function show() {
+    var f = inp.files[0], btn = document.getElementById('dlfSubmit'), err = '';
+    if (f) err = !/\.pdf$/i.test(f.name) ? E_TYPE : (f.size > MAX ? E_SIZE : '');
+    box.classList.toggle('ok', !!f && !err);
+    box.classList.toggle('bad', !!err);
+    txt.textContent = err || (f ? f.name : T0);
+    sub.textContent = f && !err ? (f.size >= 1048576 ? (f.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(f.size / 1024)) + ' KB') : S0;
+    if (btn) btn.disabled = !f || !!err;
+    if (err) inp.value = '';
+  }
+  inp.addEventListener('change', show);
+  ['dragenter', 'dragover'].forEach(function (e) { box.addEventListener(e, function () { box.classList.add('over'); }); });
+  ['dragleave', 'drop'].forEach(function (e) { box.addEventListener(e, function () { box.classList.remove('over'); }); });
+})();
+</script>

@@ -41,6 +41,39 @@
       </tbody>
     </table>
   </div></div>
+  <div class="card border-0 shadow-sm mt-3" id="order-file" style="scroll-margin-top:72px;"><div class="card-body">
+    <h6 class="fw-bold mb-3"><i class="bi bi-file-earmark-pdf text-danger me-1"></i>{{ t.dlf_title }}</h6>
+    {% if d.file_name %}
+    <div class="d-flex align-items-center flex-wrap gap-3 border rounded-3 p-3 mb-3">
+      <i class="bi bi-file-earmark-pdf-fill text-danger" style="font-size:2rem;"></i>
+      <div class="flex-grow-1" style="min-width:180px;">
+        <div class="fw-semibold text-break"><bdi>{{ d.file_name[:-4] }}&lrm;{{ d.file_name[-4:] }}</bdi></div>
+        <div class="small text-muted"><span dir="ltr">{% if (d.file_size or 0) >= 1048576 %}{{ '%.1f'|format(d.file_size / 1048576) }} MB{% else %}{{ [((d.file_size or 0) / 1024)|round|int, 1]|max }} KB{% endif %}</span>
+          · {{ t.dlf_by }} {{ d.file_by or '—' }}{% if d.file_at %} · <span dir="ltr">{{ (d.file_at | localtime).strftime('%d/%m/%Y %H:%M') }}</span>{% endif %}</div>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('deliverables.order_file', id=d.id) }}" target="_blank" class="btn btn-sm btn-primary"><i class="bi bi-eye me-1"></i>{{ t.dlf_view }}</a>
+        <a href="{{ url_for('deliverables.order_file', id=d.id, dl=1) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-download me-1"></i>{{ t.dlf_download }}</a>
+        {% if current_user.can_edit %}
+        <form method="POST" action="{{ url_for('deliverables.delete_order_file', id=d.id) }}" onsubmit="return confirm('{{ t.order_file_confirm_remove }}')">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash3 me-1"></i>{{ t.dlf_remove }}</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% else %}
+    <div class="small text-muted mb-3">{{ t.dlf_none }}</div>
+    {% endif %}
+    {% if current_user.can_edit %}
+    <form method="POST" action="{{ url_for('deliverables.upload_order_file', id=d.id) }}" enctype="multipart/form-data"
+          {% if d.file_name %}onsubmit="return confirm('{{ t.dlf_confirm_replace }}')"{% endif %}>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% include 'deliverables/_drop.html' %}
+      <button type="submit" id="dlfSubmit" class="btn btn-sm btn-primary mt-2" disabled><i class="bi bi-upload me-1"></i>{{ t.dlf_replace if d.file_name else t.dlf_upload }}</button>
+    </form>
+    {% endif %}
+  </div></div>
   {% include 'estimates/_linked_records.html' %}
 </div></div>
 {% endblock %}

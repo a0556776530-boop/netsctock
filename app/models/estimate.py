@@ -59,6 +59,9 @@ class Estimate(me.Document):
     warehouse_completed_by = me.StringField(max_length=100)
     restored_at        = me.DateTimeField()
     restored_by        = me.StringField(max_length=100)
+    price_synced_at    = me.DateTimeField()                  # last sync to the inventory prices (UTC)
+    price_synced_by    = me.StringField(max_length=100)
+    price_synced_from  = me.FloatField()                     # total in shekels before that sync
 
     pool  = me.ReferenceField('Pool', null=True)
     items = me.EmbeddedDocumentListField(EstimateItem)
