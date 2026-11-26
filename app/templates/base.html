@@ -71,6 +71,13 @@
           <i class="bi bi-clock-history me-2"></i>{{ t.nav_wh_history }}
         </a>
       </li>
+      {% if chat_on %}
+      <li class="nav-item">
+        <a href="{{ url_for('chat.index') }}" class="nav-link text-white {% if request.blueprint == 'chat' %}active{% endif %}">
+          <i class="bi bi-chat-dots me-2"></i>{{ t.get('nav_chat', 'Chat') }}<span class="nav-chat-badge" id="navChatBadge" hidden></span>
+        </a>
+      </li>
+      {% endif %}
       {% else %}
       {# ── Regular nav, grouped ── #}
       <li class="nav-item">
@@ -129,6 +136,13 @@
         </a>
       </li>
       <li class="nav-sec">{{ 'צוות' if lang == 'he' else 'Team' }}</li>
+      {% if chat_on %}
+      <li class="nav-item">
+        <a href="{{ url_for('chat.index') }}" class="nav-link text-white {% if request.blueprint == 'chat' %}active{% endif %}">
+          <i class="bi bi-chat-dots me-2"></i>{{ t.get('nav_chat', 'Chat') }}<span class="nav-chat-badge" id="navChatBadge" hidden></span>
+        </a>
+      </li>
+      {% endif %}
       <li class="nav-item">
         <a href="{{ url_for('tasks.list_tasks') }}" class="nav-link text-white {% if request.blueprint == 'tasks' %}active{% endif %}">
           <i class="bi bi-check2-square me-2"></i>{{ t.nav_tasks }}
@@ -351,7 +365,7 @@ if ('serviceWorker' in navigator) {
     fetch('/api/ping').then(function(r) {
       // signed out meanwhile: sign in, then back to the page that was open
       if (r.redirected) window.location.href = {{ url_for('auth.login')|tojson }} + '?next=' + encodeURIComponent(location.pathname + location.search);
-    });
+    }).catch(function() {});   // server unreachable for a moment: try again next round
   }
   setInterval(_ping, 20000);
   document.addEventListener('visibilitychange', function() {
@@ -422,6 +436,11 @@ if ('serviceWorker' in navigator) {
   };
 })();
 </script>
+{% if chat_on and request.blueprint != 'chat' %}
+<script src="{{ url_for('static', filename='js/chat_pulse.js') }}?v={{ site_credit.version }}" defer
+        data-url="{{ url_for('chat.pulse') }}" data-chat="{{ url_for('chat.index') }}" data-avatar="{{ url_for('chat.avatar', user_id='X') }}"
+        data-icon="{{ url_for('static', filename='img/icon-192.png') }}" data-lang="{{ lang }}"></script>
+{% endif %}
 {% block scripts %}{% endblock %}
 
 <!-- Navigation progress bar + prefetch -->

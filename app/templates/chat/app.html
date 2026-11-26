@@ -1,0 +1,103 @@
+{% extends 'base.html' %}
+{% block title %}{{ t.get('nav_chat', 'Chat') }}{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/chat.css') }}?v={{ site_credit.version }}" />
+{% endblock %}
+{% block content %}
+<div id="chatApp" class="ch" data-state="loading" data-pane="list" aria-busy="true">
+
+  {# ── conversation list ───────────────────────────────────────────── #}
+  <aside class="ch-side" aria-label="{{ 'שיחות' if lang == 'he' else 'Chats' }}">
+    <div class="ch-side-top">
+      <button type="button" class="ch-ib ch-menu-btn" data-act="menu" aria-label="{{ 'תפריט' if lang == 'he' else 'Menu' }}"><i class="bi bi-list"></i></button>
+      <h2 class="ch-side-h">{{ t.get('nav_chat', 'Chat') }}</h2>
+      <div class="ch-side-acts">
+        <button type="button" class="ch-ib" data-act="new-chat" data-tip="new_chat"><i class="bi bi-pencil-square"></i></button>
+        <div class="ch-dd-wrap">
+          <button type="button" class="ch-ib" data-act="side-menu" data-tip="more" aria-haspopup="menu"><i class="bi bi-three-dots-vertical"></i></button>
+        </div>
+      </div>
+    </div>
+    <div class="ch-search">
+      <i class="bi bi-search"></i>
+      <input type="search" id="chSearch" autocomplete="off" spellcheck="false">
+      <button type="button" class="ch-search-x" data-act="search-clear" hidden><i class="bi bi-x-lg"></i></button>
+    </div>
+    <div class="ch-filters" role="tablist"></div>
+    <div class="ch-notice" id="chNotice" hidden></div>
+    <div class="ch-list" id="chList" role="list"></div>
+    <div class="ch-search-res" id="chSearchRes" hidden></div>
+  </aside>
+
+  {# ── open conversation ───────────────────────────────────────────── #}
+  <section class="ch-main" aria-live="off">
+    <div class="ch-empty" id="chEmpty">
+      <div class="ch-empty-art" aria-hidden="true">
+        <svg viewBox="0 0 320 200" fill="none">
+          <g stroke="#9CC9D5" stroke-width="2"><path d="M60 130 L130 70 L210 110 L270 50"/><path d="M130 70 L150 160 L210 110"/><path d="M60 130 L150 160"/></g>
+          <g fill="#fff" stroke="#0B6E88" stroke-width="3"><circle cx="60" cy="130" r="11"/><circle cx="130" cy="70" r="13"/><circle cx="150" cy="160" r="9"/><circle cx="270" cy="50" r="9"/></g>
+          <circle cx="210" cy="110" r="16" fill="#E39B70" stroke="#A9552A" stroke-width="3"/>
+          <path d="M204 110h12M210 104v12" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <h3 data-l="empty_h"></h3>
+      <p data-l="empty_p"></p>
+      <button type="button" class="ch-btn ch-btn-pri" data-act="new-chat"><i class="bi bi-pencil-square"></i><span data-l="new_chat"></span></button>
+      <p class="ch-empty-safe"><i class="bi bi-shield-lock"></i><span data-l="safe_line"></span></p>
+    </div>
+
+    <div class="ch-conv" id="chConv" hidden>
+      <header class="ch-head">
+        <button type="button" class="ch-ib ch-back" data-act="back" aria-label="back"><i class="bi bi-arrow-right"></i></button>
+        <button type="button" class="ch-head-who" data-act="info">
+          <span class="ch-head-av"></span>
+          <span class="ch-head-txt"><b class="ch-head-name"></b><small class="ch-head-sub"></small></span>
+        </button>
+        <div class="ch-head-acts">
+          <button type="button" class="ch-ib" data-act="conv-search" data-tip="search_in"><i class="bi bi-search"></i></button>
+          <button type="button" class="ch-ib" data-act="info" data-tip="info"><i class="bi bi-layout-sidebar-inset-reverse"></i></button>
+          <button type="button" class="ch-ib" data-act="conv-menu" data-tip="more" aria-haspopup="menu"><i class="bi bi-three-dots-vertical"></i></button>
+        </div>
+      </header>
+      <div class="ch-pinbar" id="chPinbar" hidden></div>
+      <div class="ch-body">
+        <div class="ch-scroll" id="chScroll" tabindex="-1">
+          <div class="ch-msgs" id="chMsgs" role="log" aria-live="polite"></div>
+          <div class="ch-typing" id="chTyping" hidden><span></span><span></span><span></span></div>
+        </div>
+        <button type="button" class="ch-down" id="chDown" data-act="down" hidden><i class="bi bi-chevron-down"></i><b></b></button>
+        <div class="ch-drop" id="chDrop" hidden><div><i class="bi bi-cloud-arrow-up"></i><b data-l="drop_here"></b><small></small></div></div>
+      </div>
+      <footer class="ch-compose" id="chCompose">
+        <div class="ch-ctx" id="chCtx" hidden></div>
+        <div class="ch-tray" id="chTray" hidden></div>
+        <div class="ch-row">
+          <button type="button" class="ch-ib" data-act="emoji" data-tip="emoji"><i class="bi bi-emoji-smile"></i></button>
+          <button type="button" class="ch-ib" data-act="attach" data-tip="attach" aria-haspopup="menu"><i class="bi bi-plus-lg"></i></button>
+          <div class="ch-field">
+            <textarea id="chInput" rows="1" dir="auto" maxlength="4000"></textarea>
+          </div>
+          <button type="button" class="ch-send" data-act="send" id="chSend" disabled><i class="bi bi-send-fill"></i></button>
+        </div>
+        <div class="ch-left" id="chLeft" hidden data-l="left_group"></div>
+        <input type="file" id="chFile" multiple hidden>
+        <input type="file" id="chImg" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+      </footer>
+    </div>
+  </section>
+
+  {# ── side drawer: info, media, starred, new chat, new group ──────── #}
+  <aside class="ch-drawer" id="chDrawer" hidden></aside>
+
+  <div class="ch-pop" id="chPop" hidden></div>
+  <div class="ch-modal" id="chModal" hidden></div>
+  <div class="ch-toast" id="chToast" role="status" hidden></div>
+  <div class="ch-loading" aria-hidden="true"><span></span></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/chat.js') }}?v={{ site_credit.version }}"
+        data-base="{{ url_for('chat.index') }}" data-lang="{{ lang }}" data-open="{{ open_conv }}" data-msg="{{ open_msg }}"
+        data-icon="{{ url_for('static', filename='img/icon-192.png') }}" data-login="{{ url_for('auth.login') }}"
+        data-role="{{ current_user.role }}"></script>
+{% endblock %}

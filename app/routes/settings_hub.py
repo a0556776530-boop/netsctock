@@ -127,6 +127,8 @@ def register(bp):
                        f=request.args)
         elif tab == 'system':
             ctx['status'] = _system_status()
+            from app.routes.chat import chat_enabled
+            ctx['chat_on'] = chat_enabled()
         elif tab == 'about':
             from app.models.system_doc import SystemDoc
             ctx['sysdocs'] = {d.kind: d for d in SystemDoc.objects.exclude('data')}
@@ -302,6 +304,19 @@ def register(bp):
             flash(t.get('sf_kept', 'Your edited text stays. The new edition was dismissed.'), 'info')
         SystemText.objects(key='main').update_one(unset__pending_html=True, unset__pending_at=True)
         return redirect(url_for('admin.system_file_page'))
+
+    @bp.route('/settings/chat', methods=['POST'])
+    @login_required
+    def save_chat():
+        _need_super()
+        t = getattr(g, 't', {})
+        on = request.form.get('chat_enabled') == '1'
+        AppSetting.set('chat_enabled', '1' if on else '0')
+        from app.models.settings import _cache as _sc
+        _sc.pop('s:chat_enabled', None)
+        audit('settings', 'chat', t.get('chat_title', 'Chat'), t.get('chat_on' if on else 'chat_off', ''))
+        flash(t.get('chat_saved_on' if on else 'chat_saved_off', 'Saved.'), 'success')
+        return redirect(url_for('admin.settings', tab='system') + '#chat')
 
     @bp.route('/settings/rates', methods=['POST'])
     @login_required

@@ -33,8 +33,20 @@ def create_app(config_class=Config):
     class _Request(Flask.request_class):
         max_form_memory_size = 20 * 1024 * 1024   # item photos are sent inside the form
 
+    from flask.sessions import SecureCookieSessionInterface
+
+    class _Session(SecureCookieSessionInterface):
+        # A background ask from an open page (the chat checking for new messages) must not
+        # keep the session alive, or the idle sign-out would never happen.
+        def should_set_cookie(self, app, session):
+            from flask import g
+            if g.get('background_request'):
+                return False
+            return super().should_set_cookie(app, session)
+
     app = Flask(__name__)
     app.request_class = _Request
+    app.session_interface = _Session()
     app.config.from_object(config_class)
 
     # Connect MongoEngine to Atlas
@@ -75,6 +87,7 @@ def create_app(config_class=Config):
     from .routes.purchases import purchases_bp
     from .routes.pools import pools_bp
     from .routes.deliverables import deliverables_bp
+    from .routes.chat import chat_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
@@ -85,6 +98,17 @@ def create_app(config_class=Config):
     app.register_blueprint(purchases_bp)
     app.register_blueprint(pools_bp)
     app.register_blueprint(deliverables_bp)
+    app.register_blueprint(chat_bp)
+
+    @app.context_processor
+    def inject_chat():
+        from flask_login import current_user
+        from .routes.chat import chat_enabled, can_chat
+        try:
+            on = can_chat(current_user) and chat_enabled()
+        except Exception:
+            on = False
+        return {'chat_on': on}
 
     # The system file shipped with this version goes into the database on start-up, in the
     # background so a slow database never holds up the server. Never raises.

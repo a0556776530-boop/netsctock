@@ -262,6 +262,25 @@
         </div>
       </div>
     </div>
+    <div class="col-12" id="chat">
+      <div class="card set-card">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div>
+            <p class="set-h"><i class="bi bi-chat-dots text-primary me-1"></i>{{ t.get('chat_title', 'Chat') }}</p>
+            <p class="set-sub">{{ t.get('chat_set_desc', '') }}</p>
+          </div>
+          <form method="POST" action="{{ url_for('admin.save_chat') }}" class="m-0 d-flex align-items-center gap-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <span class="badge {{ 'bg-success' if chat_on else 'bg-secondary' }}" style="font-family:inherit;font-size:.85rem;">{{ t.get('chat_state_on' if chat_on else 'chat_state_off', '') }}</span>
+            <input type="hidden" name="chat_enabled" value="{{ '0' if chat_on else '1' }}">
+            <button type="submit" class="btn {{ 'btn-outline-danger' if chat_on else 'btn-primary' }} px-4">{{ t.get('chat_turn_off' if chat_on else 'chat_turn_on', '') }}</button>
+          </form>
+        </div>
+        <div class="card-body small text-muted">
+          <i class="bi bi-shield-check me-1 text-success"></i>{{ t.get('chat_set_safe', '') }}
+        </div>
+      </div>
+    </div>
     <div class="col-12">
       <div class="card set-card">
         <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
